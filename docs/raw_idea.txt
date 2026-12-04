@@ -1,0 +1,227 @@
+Project Moonie:
+- Moonie bot cung cấp phân tích và tín hiệu tham khảo cho đầu cơ Forex, cfd và futures
+- TK Demo: bot được phép tự giao dịch
+- TK chính: bot chỉ gửi tín hiệu, hoặc vào lệnh sau khi host xác nhận từng lệnh
+
+1. Overview
+- Tên dự án: Moonie
+- Nền tảng giao tiếp: web UI localhost
+- Phạm vi người dùng: Cá nhân
+- Vai trò: trợ lý/quân sư phân tích và khuyến nghị giao dịch trên mọi symbol có trên sàn (cụ thể là sàn XM)
+- Mục tiêu phụ: Ứng dụng Deep Learning vào nhận diện cấu trúc thị trường và điểm vào lệnh tối ưu, kết hợp Reinforcement Learning để tự động tìm policy sinh lời lốt nhất, huấn luyện trên môi rường mô phỏng lịch sử và kiểm chứng/tự giao dịch trên tài khoản demo.
+- Sàn: XM (XMTrading) qua MetaTrader 5
+- Tài khoản:
+	+ Demo (vốn $100, leverage 1:100): RL policy tự quyết định giao dịch, tự học, hết vốn thì báo.
+	+ Live (chính, leverage 1:100): chỉ gửi tín hiệu hoặc vào lệnh khi có xác nhận.
+- Hạ tầng: Server Linux cấu hình tối thiểu, GPU từ trung bình đến yếu. Trước khi thực thi thiết kế thì phải propose lên trước
+
+2. MVP
+
+MVP v0.1 Kết nối dữ liệu + Rule-based baseline + Bot
+- Kết nối với dữ liệu MT5 từ server 
+- Host chọn symbol bất kì trên MT5, huấn luyện/đánh giá mặc định sẽ là GOLD trên khung H4 và M15
+- Nhận diện cấu trúc cơ bản (swing, BOS, CHoCH) thông qua MT5 API và thuật toán.
+- Trên Web có giao diện bot pull trend + action + Entry/SL/TP
+- Mục đích là có baseline để so sánh mọi mô hình AI sau này.
+
+MVP v0.2 Deep Learning Mechanism
+- Huấn luyện dữ liệu dự đoán cấu trúc/ hướng đi và vùng entry để so sánh với baseline v0.1
+- Metrics: RMSE, cần gợi ý thêm
+- Tập huấn luyện ngoài các cấu trúc cơ bản còn thêm cả các indicators, cấu trúc nến đặc biệt/ nâng cao.
+- Kết quả trả lại bao gồm cả giá trị cao/thấp nhất mà xu hướng đang tới và confident score.
+
+MVP v0.3 Reinforcement Learning
+- RL tối ưu quyết định vào/thoát lệnh trên môi trường mô phỏng rồi forward-test trên demo.
+- Câu hỏi mục tiêu: Những lệnh nào được dự đoán từ mô hình DL entry được reward là tốt nhất.
+- Reward: 
+	+ entry nhận được lợi nhuận thì + số điểm = số tiền lãi từ entry đó
+	+ quá nhiều entry với confident cao bị bỏ qua thì - 2 điểm
+	+ entry lỗ thì - số điểm = số  tiền lỗ từ entry đó
+	+ với mỗi 5 lệnh sai liên tiếp thì trừ thêm 2 điểm
+	+ Không đặt SL: - 5 điểm
+	+ Đặt tỉ lệ R:R < 1: -1 điểm
+- Return: Đặc điểm của các lệnh nên vào và mức TP/SL phù hợp, ghi nhớ những lệnh đó như bộ lọc để host sử dụng thực tế
+
+MVP v0.4 Vận hành
+- Demo:
+	+ 3 con bot giao dịch song song với nhau:
+		*một con sử dụng deeplearning + reinforcement learning
+		*một con sử dụng ICT/SMC hard rule + RL
+		*một con là LLM nhìn dự đoán xu hướng
+	+ Bot tự giao dịch trong khoảng thời gian nhất định, dừng lại khi hết vốn hoặc đạt KPI.
+
+- Live: 
+	+ chế độ mặc định: signal_only = TRUE
+	+ các tín hiệu được push liên tục
+
+MVP v0.5 Thực thi web
+- lệnh hỏi(pull) trả về trend + action + entry/SL/TP
+- localhost web có 4 luồng:
+	+ Luồng live là các signal được mô hình dự báo liên tục gửi về. Bên cạnh đó là button lọc chọn signal từ phương pháp nào: "ALL","DLRL","SMC","LLM", muốn chuyển sang confirm to trade thì phải xác thực ba bước: một là xác nhận trade một lệnh hay trade tất cả các lệnh theo sau, hai là xác nhận nếu trade hàng loạt lệnh theo sau thì theo phương pháp nào (All,DLRL,SMC,LLM), ba là nhập magic number để xác nhận
+	+ Luồng Demo là xem trực tiếp 3 con bot đang thi đấu với nhau
+	+ Luồng Eval biểu diễn kết quả và đánh giá kết quả của training theo DLRL,
+	+ Luồng Note để ghi lại lịch sử trade từ live account (LÀ LUỒNG DUY NHẤT CHỨA THÔNG TIN CỦA LIVE ACCOUNT)
+
+MVP v1.0 Đa symbol, đa khung linh hoạt, tự động hóa weekly rollout, production
+Chỉ chuyển sang giai đoạn sau khi giai đoạn trước vượt baseline theo tiêu chí ở mục 10.
+
+3. I/O Specification
+
+Input:
+- Host/user: Symbol(mặc định là GOLD), Khung thời gian (mặc định là H1 - M15)
+- Khung thời gian hỗ trợ: M1 M2 M15 M30 H1 H4 D1 W1
+- Từ hệ thống (Market Data): Dữ liệu giá lịch sử và thời gian thực từ MT5(XM)
+
+Output:
+- Trả về trên luồng live:
+	+ Trend: Bullish/Bearish/Sideway kèm cấu trúc hiện tại (BOS, CHoCh, Supply/Demand,...)
+	+ Action: BUY/SELL/NO_TRADE
+	+ Thông số (khi action khác NO_TRADE): ENTRY, SL, TP, confidence_score, R:R (= abs(TP-ENTRY-spread/ENTRY-SL+spread))
+    + Với NO_TRADE, hiện confidence_score kết hợp với lý do không vào lệnh (điểm dưới ngưỡng, xung đột giữa các khung, ngoài thanh khoản,...)
+	+ Metadata: symbol,khung thời gian, thời điểm tạo giao dịch, phiên bản policy
+
+Mẫu tin nhắn signal:
+EURUSD | H1 | 2026-11-17 14:00 UTC
+Trend: Bullish (BOS tại 1.0850, đang pullback về Demand 1.0820-1.0830)
+Action: BUY
+Entry: 1.0825
+SL: 1.0795  (-30 pips)
+TP1: 1.0885 (+60 pips, R:R 1:2)
+TP2: 1.0945 (+120 pips, R:R 1:4)
+Confidence: 87%
+Policy: v2026-W46
+
+Mẫu tin nhắn NO_TRADE:
+EURUSD | H1 | 2026-11-17 14:00 UTC
+Trend: Sideway
+Action: NO_TRADE
+Lý do: Confidence 54%, H4 và H1 xung đột hướng
+Confidence cao nhất: SELL 54%
+Policy: v2026-W46
+
+Lệnh nhiều khung: trả về tóm tắt top-down (W1 → D1 → H4 → H1 → M15...)
+
+4. Định nghĩa cấu trúc thị trường
+- Swing High / Swing Low: theo fractal N nến (mặc định N = 5: nến giữa có High cao nhất / Low thấp nhất trong 2N+1 nến). N là tham số cấu hình, có thể khác nhau theo khung.
+- Xu hướng tăng: chuỗi Higher High + Higher Low; giảm: Lower High + Lower Low; đi ngang: không thỏa hai điều kiện trên hoặc biên độ nhỏ hơn ngưỡng ATR.
+- BOS (Break of Structure): nến ĐÓNG CỬA vượt swing gần nhất cùng chiều xu hướng (không tính râu nến).
+- CHoCH (Change of Character): nến đóng cửa phá swing ngược chiều xu hướng hiện tại, báo hiệu khả năng đảo chiều.
+- Supply/Demand: vùng nến cuối (hoặc cụm nến đi ngang) trước một cú dịch chuyển mạnh (độ lớn > k × ATR), xác định theo quy tắc thân/râu cố định.
+- Mọi tham số (N, k, ngưỡng ATR) để trong file cấu hình, tối ưu bằng walk-forward.
+- Cần một tập nhỏ gán nhãn tay để kiểm tra thuật toán gán nhãn tự động.
+
+5. AI architecture & Training pipeline
+
+Đối với dữ liệu Deeplearning:
+- Pretrain trên 2-3 năm dữ liệu lịch sử để học quy luật chung của cấu trúc thị trường
+- Finetune trên 1-2 tháng gần nhất để thích nghi chế độ thị trường hiện tại.
+- Đặc trưng chuẩn hóa không dùng giá thô: log return, khoảng cách tới swing/vùng cung cầu theo ATR, độ dốc xu hướng...
+- Chỉ báo kỹ thuật + cấu trúc nến: ATR, EMA (20/50/200), RSI, MACD, Bollinger Bands, tick volume, cùng đặc trưng hình dạng nến (thân/râu, engulfing, pin bar...) và cấu trúc ở mục 4. Danh sách chỉ báo để cấu hình, dùng ablation để lạo chỉ báo không đóng góp
+- Biến động, độ mạnh xu hướng có thể bị quyết định bởi phiên giao dịch do đó phải để model tự điều chỉnh hành vi theo phiên --> maybe biến giờ cũng có thể được thêm vào mô hình.
+- Recency weighting: dữ liệu gần được gắn trọng số cao hơn thay vì cắt bỏ dữ liệu cũ.
+- Đa symbol: Huấn luyện trên nhiều symbol với đặc trưng chuẩn hóa để tăng lượng dữ liệu; thêm đặc trưng loại tài sản. Calibration và đánh giá thực hiện theo từng lọa tài sản vì hành vi giữa vàng, cfd, forex hay crypto khác nhau nhiều.
+- Model to nhỏ cần xác nhận lại khi build xong để còn tìm phần cứng phù hợp
+- Nguồn dữ liệu lịch sử lấy từ MT5 (XM); nếu cần nhiều năm dữ liệu, bổ sung từ nguồn ngoài rồi finetune trên XM khớp giá /spread của sàn
+
+Đối với dữ liệu Hard rule:
+- Cập nhật thuật toán (sẽ có spec), được thử nghiệm trên 6-12 tháng dữ liệu lịch sử kết hợp với RL để đánh giá.
+
+Đối với vận hành Reinforcement Learning:
+- Bot được cấp cấu trúc nến + chỉ báo kỹ thuật để tìm cách kết hợp với 2 phương pháp trên đặt ENTRY vào các lệnh xác nhận thật hợp lý.
+- Vì là đồng tiền mất giá khá căng nên có lẽ là pretrain trong khoảng thời gian 6-12 tháng và valid trên 1-2 tháng gần đây cuối cùng là test trên demo
+
+Đối với huấn luyện LLM:
+- chưa biết phải làm thế nào, chắc là đưa dữ liệu cấu trúc nến trong khoảng 6-12 tháng để tự train và xác nhận cách làm luôn.
+
+Khung thời gian (vấn đề multi-timeframe)
+- Thiết kế một model chung có đặc trưng timeframe làm input (hoặc model riêng mỗi nhóm khung: scalping M1-M15, intraday M30-H4, swing D1-W1). Bắt đầu với H1, sau đó mở rộng dần.
+- Chiến lược top-down: xu hướng khung lớn làm bộ lọc cho tín hiệu khung nhỏ (ví dụ chỉ BUY ở M15 khi H4 không giảm).
+- Lưu ý: khung M1-M5 bị chi phí (spread/slippage) ăn rất mạnh vào lợi nhuận; cần mô phỏng chi phí chính xác và đánh giá riêng từng khung, có thể kết luận một số khung không khả thi.
+
+6. Signal push & confidence_score
+
+Push mode (trigger=on/off)
+- Push chỉ dành cho tín hiệu của tài khoản chính (live). Demo không push từng lệnh (chỉ ghi log, gửi cảnh báo hệ thống và báo cáo tóm tắt cuối tuần). Người dùng vẫn hỏi (pull) được mọi symbol như bình thường.
+- /push on /push off: bật/tắt tự động gửi tín hiệu.
+- threshold=...: đặt ngưỡng confidence tối thiểu để push (mặc định là 80%, có thể đổi)
+- Mặc định theo dõi  EURUSD, GOLD, US100Cash, ETHUSD, BTCUSD trên M15, H1 có chọn thêm bớt tuy nhiên chỉ quét symbol đã nằm trong trained_symbols
+- Hai chế độ: (a) push mọi tín hiệu BUY/SELL, (b) chỉ push khi confidence_score >= ngưỡng
+- Scanner chạy nền, quét mỗi khi đóng nến của từng khung đang theo dõi (không quét theo từng tick để tránh nhiễu)
+- chỉ quét các symnol thuộc trained_symbols
+- Chống spam: không gửi trùng tín hiệu cùng symbol/khung/hướng trong thời gian cooldown; tín hiệu hết hiệu lực nếu giá đã đi qua Entry hoặc chạm SL trước khi vào lệnh.
+- Lưu mọi tín hiệu đã push và theo dõi kết quả thật (chạm TP hay SL) để đo hiệu quả thực tế
+
+Ý nghĩa cho confidence_score
+- Điểm số thô của RNN/RL không phải xác suất thật. Phải calibrate trên dữ liệu out-of-sample để "80%" thực sự nghĩa là 80% tín hiệu loại này đạt mục tiêu.
+- Định nghĩa rõ confidence = xác suất ước lượng giá chạm TP1 trước SL theo quy tắc SL/TP ở mục 11.
+- Confidence của tín hiệu live được tính bằng lớp calibration dựa trên tỷ lệ thắng thực tế của các tín hiệu cùng mức điểm, không lấy trực tiếp giá trị đầu ra của RL policy vì đầu ra của RL không phải là xác suất
+- Với R:R cao, mức thắng 80% cực kỳ khó đạt trong giao dịch thực tế; ngưỡng 80% có thể cho rất ít tín hiệu hoặc không có tín hiệu nào. Vì vậy ngưỡng phải để cấu hình, và bot báo cáo định kỳ tần suất tín hiệu/tuần và tỷ lệ thắng thực tế theo từng ngưỡng để chủ bot điều chỉnh dựa trên dữ liệu.
+- Bot chỉ hiển thị confidence sau khi đã calib, nếu chưa calibrate thì ghi rõ " chưa hiệu chỉnh "
+
+7. Execution Modes
+
+Demo:
+- Vốn ban đầu: $100.  Việc mở/đóng/giữ lệnh do chính RL policy quyết định, KHÔNG dùng ngưỡng confidence cố định. Policy tự học khi nào nên vào lệnh dựa trên reward. Chỉ các giới hạn cứng ở mục 11( rủi ro 1% mỗi lệnh, lỗ tối đa/ngày, số lệnh mở tối đa) là bắt buôc và policy không được vượt
+- NẾU  lot tối thiểu của một số symbol (GOLD, US100Cash, BTCUSD...) có thể khiến rủi ro thực tế vượt 1% vốn. Bot tính lot theo mục 11; nếu lot tính ra nhỏ hơn lot tối thiểu của symbol thì bỏ qua lệnh đó (không ép vào lệnh), nên trên Demo $100 một số symbol sẽ tự động không giao dịch được. Ghi log số lệnh bị bỏ qua vì lý do này.
+- Kết quả lệnh được ghi lại dùng để finetune/đánh giá. Demo không push từng lệnh; chỉ gửi cảnh báo hệ thống (lỗ 50%, cạn vốn) và báo cáo tóm tắt cuối tuần
+- Hết vốn thì báo: 
+	+ cảnh báo sớm khi lỗ 50% equity
+	+ Khi equity còn 10% vốn ban đầu hoặc không đủ marign để mở lot tối thiểu; ngừng mở lệnh mới, gửi thông báo "tài khoản demo cạn vốn" kèm tóm tắt hiệu suất.
+	+ Chỉ chạy lại khi host nạp acc demo mới rồi gửi.
+- Demo trade log dùng để so sánh với kết quả mô phỏng nhằm phát hiện chênh lệch (spread, slippage, độ trễ)
+
+Live:
+- chỉ gửi tín hiệu hoặc vào lệnh khi đủ 3 bước xác nhận: một là xác nhận trade một lệnh hay trade tất cả các lệnh theo sau, hai là xác nhận nếu trade hàng loạt lệnh theo sau thì theo phương pháp nào (All,DLRL,SMC,LLM), ba là nhập MAGIC_NUMBER để xác nhận
+- có hai chế độ signal_only=TRUE/FALSE
+- Lịch sử giao dịch,thông báo khớp lệnh và trạng thái sẽ hiện ở luồng Live
+- với signal_only=FALSE: 
+	+ thông báo có 2 option: trade một lệnh này/trade lệnh này và tất cả các lệnh sau
+	+ xác nhận phương pháp trade: ALL,DLRL,SMC,LLM
+	+ thông báo xác nhận sẽ hiển thị rõ: symbol, hướng, Entry/SL/TP, lot, số tiền rủi ro, confidence. Và một ô để nhập MAGIC_NUMBER và nút xác nhận
+	+ Tín hiệu hết hạn sau 15 phút hoặc khi nến của khung đó đóng (cái nào đến trước); hết hạn thì nút vô hiệu và bot báo hết hạn.
+	+ có nút /stop tắt khẩn cấp không cần các bước xác thực.
+
+8. Quy trình vận hành
+- Giao dịch/tư vấn mọi lúc khi thị trường của symbol đó mở (theo lịch giao dịch lấy từ MT5), không cố định phiên. Phiên giao dịch và giờ trong ngày được đưa vào làm đặc trưng. Có bộ lọc thanh khoản: tạm NO_TRADE quanh rollover cuối ngày, thời điểm spread giãn rộng, và gap cuối tuần/đầu phiên.
+- Chu kỳ cập nhật Policy:
+	+ Trong tuần (t2-t6): Demo tự giao dịch, finetune định kỳ, ghi log toàn bộ lệnh và metric (kèm phân tích theo phiên và theo loại tài sản)
+	+ Cuối tuần: Đánh giá các policy ứng viên theo mục 10 chọn best_policy
+	+ Tuần kế tiếp: deploy best_policy vào production phục vụ Moonie Bot
+- Quy tắc an toàn khi rollout: chỉ thay policy production khi ứng viên vượt policy hiện tại và baseline; nếu không, giữ nguyên. Luôn lưu phiên bản policy và có rollback nhanh.
+
+9.Hạ tầng và kết nối
+MT5
+API Python từ Linux
+Docker
+CPU i5-12450H
+GPU (colab, kaggle)
+Nếu train CPU quá chậm, thuê GPU cloud theo giờ chỉ cho bước pretrain; server chính chỉ làm inference và Demo.
+Kiểm tra trước: tên symbol và độ dài lịch sử mà XM Demo cung cấp (giới hạn số nến tải về; tên có thể có hậu tố).
+Chưa biết phải làm như nào:))
+
+10. Evaluation
+- Baseline bắt buộc: rule-based theo mục 4, và random/buy-and-hold có cùng quản lý vốn.
+- Backtest có chi phí: luôn tính Spread (theo thời điểm, giãn rộng khi tin/rollover), Slippage, phí/swap của XM cho từng symbol.
+- Walk-forward validation: train trên cửa sổ trước, test trên cửa sổ kế tiếp, trượt và lặp lại; hiệu suất out-of-sample phải ổn định qua nhiều cửa sổ.
+- Chống overfit: validation tách theo thời gian (không xáo trộn), không tối ưu tham số trên tập test, giới hạn độ phức tạp model.
+- Đánh giá riêng từng khung thời gian, từng phiên và từng loại tài sản (khung nhỏ có thể không khả thi, một số phiên/loại tài sản có thể kém).
+- Tiêu chí chọn best_policy:
+	+ Sharpe/Sortino tối thiểu theo ngưỡng cấu hình.
+	+ Max Drawdown dưới ngưỡng cho phép.
+	+ Profit Factor > 1 sau chi phí.
+	+ Số lệnh tối thiểu trong kỳ đánh giá (ví dụ >= 30).
+	+ Không phụ thuộc vào 1-2 lệnh may mắn.
+	+ Hiệu suất mô phỏng và Demo không lệch quá lớn.
+	+ Confidence đã calibrate tốt (tỷ lệ thắng thực tế khớp điểm số).
+- Cân nhắc đánh giá trên 2 tuần trở đi.
+
+11. Quản lý vốn
+Stop Loss: kết hợp cấu trúc và ATR: đặt SL ngoài swing high/low gần nhất cộng đệm theo ATR (ví dụ 0.5-1 ATR); giới hạn SL tối đa theo ATR của khung đang xét.
+Take Profit: tối thiểu R:R = 1:1.5, TP1 tại swing/vùng cung cầu đối diện, TP2 cho RL Agent chọn
+Rủi ro mỗi lệnh: 1% (vốn DEMO) và 0.5% (vốn LIVE)
+Giới hạn ngày: số lệnh tối đa/ngày và mức lỗ tối đa/ngày; chạm ngưỡng thì dừng (NO TRADE/ngừng push/ngừng giao dịch).
+Tính lot theo từng symbol bằng contract size, tick value và lot step lấy từ MT5 (mục 3). Nếu lot tính ra nhỏ hơn lot tối thiểu của symbol thì bỏ qua lệnh.
+RL Agent được tinh chỉnh SL/TP trong biên các quy tắc này, không vượt giới hạn cứng.
+
+12. Modules & Tech Stack đề xuất
+chưa biết:)))
