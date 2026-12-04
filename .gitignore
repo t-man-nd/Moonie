@@ -1,0 +1,8 @@
+@"
+accounts/
+.env
+*.secret
+__pycache__/
+*.pyc
+.venv/
+"@ | Set-Content -Encoding UTF8 .gitignore
