@@ -1,6 +1,7 @@
 PROJECT MOONIE — SYSTEM SPECIFICATION v2.0
 Ngày: 30/11/2026 | Ngôn ngữ: Tiếng Việt
 Trạng thái: Đặc tả thiết kế đã tổng hợp, chưa triển khai hoặc kiểm chứng thực tế.
+Nguồn: idea.txt và hai vòng trả lời A–F của Host. Giữ nguyên file gốc.
 
 Quy ước và định nghĩa dùng chung: xem mục "Shared Conventions and Definitions" trong AGENTS.md (cùng thư mục). Các nguyên tắc triển khai và sử dụng bằng chứng áp dụng theo AGENTS.md.
 

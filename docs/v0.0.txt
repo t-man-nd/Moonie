@@ -1,10 +1,10 @@
 v0.0 — Infrastructure / Proof of Concept
 
 Tài liệu giao việc cho milestone v0.0 của Moonie.
-Tham chiếu: docs/idea_v2.txt và docs/AGENTS.md.
+Tham chiếu: idea_v2.txt và AGENTS.md (cùng thư mục).
 Trạng thái: kế hoạch triển khai; chưa có kết quả POC được xác nhận.
 
-Quy ước và định nghĩa dùng chung: xem mục "Shared Conventions and Definitions" trong docs/AGENTS.md.
+Quy ước và định nghĩa dùng chung: xem mục "Shared Conventions and Definitions" trong AGENTS.md (cùng thư mục).
 
 1. MỤC TIÊU
 Chứng minh bằng thử nghiệm rằng hạ tầng mục tiêu có thể kết nối XM Demo, thu thập dữ liệu GOLD, thực hiện vòng đời lệnh Demo và phục hồi sau lỗi mà không gửi trùng lệnh hoặc nhầm tài khoản. Kết quả phải đủ để quyết định kiến trúc và giới hạn tài nguyên trước v0.1.
