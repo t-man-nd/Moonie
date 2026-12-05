@@ -1,10 +1,10 @@
 v0.0 — Infrastructure / Proof of Concept
 
 Tài liệu giao việc cho milestone v0.0 của Moonie.
-Tham chiếu: docs/idea_v2.txt và docs/AGENTS.md.
+Tham chiếu: idea_v2.txt và AGENTS.md (cùng thư mục).
 Trạng thái: kế hoạch triển khai; chưa có kết quả POC được xác nhận.
 
-Quy ước và định nghĩa dùng chung: xem mục "Shared Conventions and Definitions" trong docs/AGENTS.md.
+Quy ước và định nghĩa dùng chung: xem mục "Shared Conventions and Definitions" trong AGENTS.md (cùng thư mục).
 
 1. MỤC TIÊU
 Chứng minh bằng thử nghiệm rằng hạ tầng mục tiêu có thể kết nối XM Demo, thu thập dữ liệu GOLD, thực hiện vòng đời lệnh Demo và phục hồi sau lỗi mà không gửi trùng lệnh hoặc nhầm tài khoản. Kết quả phải đủ để quyết định kiến trúc và giới hạn tài nguyên trước v0.1.
@@ -23,7 +23,7 @@ Trình phương án kỹ thuật ngắn, bao gồm:
 - Kiến trúc backend Linux, MT5 và gateway; ranh giới đọc dữ liệu/gửi lệnh.
 - Các lựa chọn cần kiểm chứng: Windows Python dưới Wine, bridge RPC nội bộ hoặc EA MQL5; Windows host/VM là phương án dự phòng.
 - Dependencies, cách chọn và ghi lại phiên bản; cách cài đặt tái lập.
-- Interface tối thiểu: health, account identity, symbol metadata, bars/ticks, submit/cancel/close và reconcile orders/deals/positions.
+- Interface tối thiểu: health, account identity, symbol metadata, bars/ticks, submit/modify_pending/cancel/close và reconcile orders/deals/positions.
 - Kế hoạch cô lập tài khoản, bảo vệ secret, lưu dữ liệu và giới hạn tài nguyên.
 - Ma trận thử nghiệm, ngưỡng nghiệm thu dự kiến và sai khác so với thiết kế.
 Không mặc định một bridge chưa kiểm chứng là đáng tin cậy. Chỉ hỏi Host khi có quyết định bắt buộc chưa thể giải quyết bằng đo đạc hoặc mặc định an toàn trong phạm vi được giao.
@@ -47,21 +47,29 @@ Không mặc định một bridge chưa kiểm chứng là đáng tin cậy. Ch�
 - Đọc Bid/Ask, nến OHLCV H4/M15 và tick lịch sử nếu có. Phân biệt tick volume với real volume.
 - Đo khoảng lịch sử truy xuất được, giới hạn truy vấn, dữ liệu thiếu/trùng và thời điểm cập nhật cuối; phân biệt market closed với dữ liệu stale.
 - Lưu timestamp UTC và quy ước chuyển đổi thời gian; phân biệt nến đang hình thành với nến đã đóng.
+- Ngay từ v0.0, lưu cho từng nến broker/server, exact_symbol, timeframe, giờ mở/đóng UTC, open, high, low, close, tick_volume, real_volume và spread nếu có. Với tick, lưu thời điểm broker (time_msc nếu có), Bid/Ask, flags và thứ tự nhận khi trùng timestamp. Ghi nguồn và trường thiếu.
+- Với dữ liệu thu trực tiếp, lưu cả thời điểm hệ thống nhận và thời điểm bản ghi sẵn sàng cho bên sử dụng (available_at). Đánh dấu dữ liệu tải bù và giờ tải; nếu chưa biết available_at lịch sử thì để trống và ghi rõ giả định thời gian khi replay.
 - Thu thập snapshot: digits, point/tick size, tick value, contract size, currency, min/max lot, lot step, stop/freeze levels, lịch phiên và chế độ khớp lệnh khi có.
 - Kiểm tra spread, commission, swap, leverage và margin; ghi rõ trường broker cung cấp, giá trị đo được và mục chưa có dữ liệu. Không suy ra đầy đủ spread lịch sử từ OHLC.
 
 4.4. Vòng đời lệnh Demo và phục hồi
-- Gateway là thành phần duy nhất gửi lệnh đến broker. Trước gửi phải kiểm tra lại tài khoản, mode, quote freshness, volume, stop distances, margin và giới hạn thử nghiệm.
+- Gateway là thành phần duy nhất gửi lệnh đến broker. Kiểm tra tài khoản và mode cho mọi thao tác; kiểm tra quyền sở hữu trước khi sửa/hủy/đóng. Với thao tác mở hoặc tăng rủi ro, kiểm tra thêm quote freshness, volume, stop distances, margin và giới hạn thử nghiệm.
 - Thử lệnh market, pending, sửa/hủy pending và đóng vị thế của POC trong điều kiện hợp lệ; ghi intent, request/result, broker ticket và trạng thái orders/deals/positions.
 - Kiểm tra reject, timeout và partial fill nếu có; tình huống không tái hiện được trên Demo phải thử bằng fixture và ghi nhãn riêng.
 - Dùng correlation id/idempotency key và trạng thái intent được lưu bền vững để kiểm tra chống gửi trùng.
 - Khi timeout gửi lệnh, chuyển trạng thái UNKNOWN, đối soát với broker trước khi thử lại. Nếu vẫn không xác định được, chặn gửi lại và báo lý do.
 - Thử mất mạng, mất kết nối MT5/gateway, crash và restart. Đối soát trạng thái trước khi cho phép gửi lệnh mới; không phát lại command cũ một cách mù quáng.
 - Kiểm tra stop: chặn lệnh mới, hủy pending của bot có thể mở thêm vị thế, duy trì bảo vệ vị thế hiện hữu. Không sửa/đóng lệnh Host tự mở.
+- Trên một XM Demo đã xác minh, dùng CLI gọi qua gateway. Khi vận hành bình thường, kiểm chứng từng thao tác mục 4.4. Sau đó đặt pending hợp lệ của POC, bật stop, thử mở market, đặt pending mới, sửa pending theo hướng tăng rủi ro và hủy pending của POC. Ba yêu cầu đầu phải bị gateway chặn trước khi gửi; yêu cầu hủy được phép gửi dù quote cục bộ đã stale. Đối soát ticket vì pending có thể đã khớp trước khi broker nhận yêu cầu hủy.
+- Thử restart khi stop còn hiệu lực. Giữ trạng thái khóa và bộ đếm risk qua restart; đối soát vị thế và SL đã đặt tại broker. Stop tự nó không yêu cầu đóng vị thế. Nếu sai tài khoản hoặc chưa rõ quyền sở hữu, chặn mọi thao tác ghi lên đối tượng đó.
+- Với từng ca, ghi lý do chặn, có/không có request đi ra MT5, phản hồi broker nếu có, cùng orders/deals/positions trước và sau. Chỉ ghi thao tác thành công trên Demo khi đối soát được kết quả.
+- Ca gửi trùng: gửi đồng thời hai yêu cầu có cùng idempotency key; ở ca khác, ngắt gateway sau khi broker nhận lệnh nhưng trước khi ứng dụng lưu phản hồi, rồi khởi động lại và gửi lại cùng key. Mỗi ý định mở lệnh tạo tối đa một broker order; nhiều deal do một order khớp từng phần vẫn thuộc cùng order.
 
 4.5. Kịch bản vốn và giới hạn thử nghiệm
 - Profile mục tiêu: Demo 100 USD, leverage 1:100 theo xác nhận của Host; đối soát leverage thực tế từ MT5 và ghi sai khác. Sandbox mô phỏng leverage 1:100; Live được ghi nhận cùng leverage 1:100 nhưng không kết nối trong POC. Không tự reset equity để tiếp tục thử.
 - Trước thử lệnh, ghi cấu hình risk cap, giới hạn tổng rủi ro, số lệnh/vị thế đồng thời, spread và quote age. Dùng chế độ chỉ đọc nếu chưa có cấu hình giới hạn phù hợp.
+- Quy tắc cho lệnh thử mở GOLD intraday: phải có entry, SL và TP hợp lệ. Theo mục 11 của docs/idea_v2.txt, lợi nhuận ròng dự kiến tại TP chia cho mức lỗ ròng dự kiến tại SL phải đạt ít nhất 1,5 (risk:reward 1:1,5), tính theo giá có thể khớp và chi phí được tính một lần.
+- Ghi profile Demo được Host duyệt trước khi gửi. Mục 11 đề xuất mức risk mỗi lệnh 0,5% equity cho Demo mô phỏng điều kiện Live, hoặc 1% cho Demo nghiên cứu, kèm trần lỗ ngày/tuần, tổng rủi ro mở và số vị thế của từng profile. Kiểm tra riêng cả net R:R lẫn mức lỗ dự kiến tại SL theo volume hợp lệ; ghi reason code cho điều kiện bị vi phạm.
 - Kiểm tra volume theo risk budget, min lot/lot step, stop distance, chi phí và margin. Không ép volume, thu hẹp SL hoặc tăng risk để buộc mở lệnh.
 - NO_TRADE/BLOCKED là kết quả hợp lệ khi vốn không đủ điều kiện. Chỉ đánh dấu luồng khớp lệnh đã xác minh nếu thực sự có bằng chứng; phần còn lại ghi chưa đạt hoặc chưa kiểm chứng.
 
@@ -83,6 +91,7 @@ Không mặc định một bridge chưa kiểm chứng là đáng tin cậy. Ch�
 
 6. ĐỀ XUẤT HISTORICAL REPLAY CHO v0.1
 - Viết proposal mô tả dữ liệu cần lưu, schema, UTC, ingest/available_at, coverage, dataset version/hash và thứ tự phát lại.
+- Đọc lại một đoạn H4/M15 từ tệp đã lưu, đối chiếu thời gian, OHLC và volume với mẫu nguồn. Ghi kết quả vào báo cáo POC. Trong proposal, nêu cách xử lý khi cả SL và TP nằm trong một nến mà thiếu tick để xác định mức nào chạm trước.
 - Mô tả cách chỉ cung cấp thông tin đã có tại thời điểm quyết định, đặc biệt với nến H4 và M15; không dùng nến tương lai hoặc fill không khả thi.
 - Strategy/Risk dùng contract chung giữa simulator và Demo; execution adapter của simulator chỉ mô phỏng, không có quyền gửi lệnh broker.
 - Replay là phát lại dữ liệu lịch sử cho backtest; rollback là quay về phiên bản code/config/policy trước. v0.0 chưa xây simulator đầy đủ hay hệ thống policy rollback.
