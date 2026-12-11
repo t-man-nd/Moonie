@@ -45,6 +45,23 @@ If a conflict affects scope, permissions, risk, or acceptance, flag it before im
 - Do not treat example numbers, simulation results, or trading strategies described by Internet experts as evidence of profitability.
 - Mark a gate as passed only when the evidence satisfies the defined criteria. For AI modules, evaluate out-of-sample performance after costs under the shared evaluation protocol before proposing a replacement for the baseline or champion.
 
+## Writing Proposals
+
+Write a proposal for any new idea, design change, or deviation from a plan before implementing it. Save it as `docs/proposal/<short_snake_case_topic>.md`, written in Vietnamese. Optimize for readability: short sections, bullets and tables over long paragraphs, one idea per bullet, plain words.
+
+Use this structure, in this order:
+
+1. **Header table**: Trạng thái (`PROPOSED` / `APPROVED` / `REJECTED`, see Shared Conventions), Ngày, Phạm vi (milestone and component), Liên quan (related docs).
+2. **Tóm tắt**: 3–6 bullets a reader can act on without reading further. State what is in and out of scope.
+3. **Bối cảnh**: the problem and current state, with sources (file paths). Use a table when comparing options or evaluating existing code.
+4. **Đề xuất**: the design, split into numbered subsections; a small diagram when it helps. Include a "Không làm" list for excluded options.
+5. **Thay đổi so với plan**: a table mapping each affected plan section to its change. Write "Không có" if none.
+6. **Kiểm chứng**: a table of check, method, and pass criterion. Mark unmeasured values `TBD/POC`; never present an assumption as a result.
+7. **Rủi ro**: each risk with its mitigation.
+8. **Cần Host quyết**: numbered, answerable questions.
+
+Keep the scope to what the Host asked for. Do not change plans or code until the Host approves the proposal; then update its Trạng thái.
+
 ## General Coding Agent Principles
 
 > **Purpose:** Rules for AI coding agents working on this repository. Apply these principles when implementing, refactoring, reviewing, and fixing code.
