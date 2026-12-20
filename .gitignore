@@ -5,5 +5,4 @@ __pycache__/
 *.pyc
 .venv/
 
-# Tiền thân Miledas: chỉ tham khảo, không bao giờ commit
 old_ver/
