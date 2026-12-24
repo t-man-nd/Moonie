@@ -4,6 +4,7 @@ Brief 4.4: each open intent creates at most one broker order; an unknown
 outcome blocks new opens until reconcile settles it.
 """
 
+import contextlib
 import threading
 
 from conftest import Env, KeyFactory, far_buy_limit, market_buy
@@ -125,3 +126,51 @@ def test_reconcile_reports_orphans_and_blocks_duplicates(env: Env, key: KeyFacto
     assert env.gateway.submit(market_buy(key())).reason == Reason.DUPLICATE_EXPOSURE
     cancel = env.gateway.cancel("demo1", key(), placed.broker_ticket or 0)
     assert cancel.reason == Reason.NOT_OWNER
+
+
+class _Crash(BaseException):
+    """Stands for the process dying (kill -9) at a chosen point."""
+
+
+def test_t06_crash_before_send_leaves_no_stuck_intent(env: Env) -> None:
+    """Seen on XM Demo 2026-12-24: kill -9 during the checks left the intent NEW."""
+    command = far_buy_limit("crash-before-send")
+
+    def die(*_: object) -> None:
+        raise _Crash
+
+    env.gateway._prepare = die  # type: ignore[method-assign]
+    with contextlib.suppress(_Crash):
+        env.gateway.submit(command)
+    gateway = env.restart()
+    report = gateway.reconcile("demo1")
+    again = gateway.submit(command)
+    assert len(report.resolved) == 1
+    assert (again.state, again.reason, again.duplicate) == (
+        "BLOCKED",
+        Reason.GATEWAY_RESTARTED,
+        True,
+    )
+    assert env.demo1.requests_to_mt5 == []
+    # A new key works normally.
+    assert gateway.submit(far_buy_limit("crash-before-send-2")).state == "ACCEPTED"
+
+
+def test_t06_crash_after_send_resend_is_not_duplicated(env: Env, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Crash after the broker accepted but before the result was stored."""
+    from moonie import gateway as gateway_module
+
+    def die(code: int) -> None:
+        raise _Crash
+
+    monkeypatch.setenv(gateway_module.CRASH_AFTER_SEND_ENV, "1")
+    monkeypatch.setattr(gateway_module.os, "_exit", die)
+    command = far_buy_limit("crash-after-send")
+    with contextlib.suppress(_Crash):
+        env.gateway.submit(command)
+    monkeypatch.delenv(gateway_module.CRASH_AFTER_SEND_ENV)
+    gateway = env.restart()
+    gateway.reconcile("demo1")
+    again = gateway.submit(command)
+    assert again.state in ("RECONCILED", "ACCEPTED") and again.duplicate
+    assert len(env.demo1.requests_to_mt5) == 1 and len(env.demo1.orders) == 1

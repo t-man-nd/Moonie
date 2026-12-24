@@ -16,6 +16,7 @@ MT5 thread anyway, and this keeps exposure checks race-free.
 
 import hashlib
 import json
+import os
 import subprocess
 import threading
 from collections.abc import Callable, Mapping
@@ -63,6 +64,10 @@ def ntp_synchronized() -> bool:
     except (OSError, subprocess.TimeoutExpired):
         return False
     return out.stdout.strip() == "yes"
+
+
+# T06: crash right after the worker answered, before the result is stored.
+CRASH_AFTER_SEND_ENV = "MOONIE_FAULT_CRASH_AFTER_SEND"
 
 
 class OffsetStatus(StrEnum):
@@ -353,6 +358,15 @@ class Gateway:
             history_from = int((oldest + expected_server_offset(oldest)).timestamp())
         snapshot = worker.snapshot(history_from)
 
+        # NEW is written before the checks and SUBMITTING before any send, so a
+        # NEW intent found here (we hold the account lock) was left by a crash
+        # and never reached the worker. Close it so the key gives a clear answer.
+        for stale in self._store.intents_in_states(ref, [IntentState.NEW]):
+            self._store.update_intent(
+                stale.intent_id, IntentState.BLOCKED, self._now(), reason=Reason.GATEWAY_RESTARTED
+            )
+            report.resolved.append(stale.intent_id)
+
         for intent in pending:
             if self._resolve_intent(account, intent, snapshot):
                 report.resolved.append(intent.intent_id)
@@ -526,6 +540,8 @@ class Gateway:
         worker = self._worker(account.account_ref)
         try:
             result = worker.send(prepared.request)
+            if os.environ.get(CRASH_AFTER_SEND_ENV) == "1":  # T06 fault injection only
+                os._exit(9)
         except WorkerError as exc:
             state = IntentState.UNKNOWN if exc.may_have_sent else IntentState.REJECTED
             reason = Reason.WORKER_TIMEOUT if exc.may_have_sent else Reason.DISCONNECTED

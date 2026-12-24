@@ -56,6 +56,7 @@ class Reason(StrEnum):
     OPEN_RISK_LIMIT = "OPEN_RISK_LIMIT"
     MAX_POSITIONS = "MAX_POSITIONS"
     MARKET_OPEN_LIMIT = "MARKET_OPEN_LIMIT"
+    GATEWAY_RESTARTED = "GATEWAY_RESTARTED"  # NEW intent left by a crash: never sent
 
     # Quote check in the worker (B5)
     QUOTE_STALE = "QUOTE_STALE"

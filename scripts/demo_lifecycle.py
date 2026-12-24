@@ -63,12 +63,16 @@ def config_variant(name: str, **limits: Any) -> Path:
     return path
 
 
-def start_gateway(config: Path) -> None:
+def start_gateway(config: Path, fault: bool = False) -> None:
     global _proc
+    env = {**os.environ}
+    if fault:
+        env["MOONIE_FAULT_CRASH_AFTER_SEND"] = "1"
     log = open(SCRATCH / "gateway.log", "ab")  # noqa: SIM115 - lives with the process
     _proc = subprocess.Popen(
         [str(REPO / ".venv/bin/moonie"), "gateway", "serve", "--config", str(config)],
         cwd=REPO,
+        env=env,
         stdout=log,
         stderr=subprocess.STDOUT,
     )
@@ -386,10 +390,10 @@ def run() -> None:
     orders, _ = bot_items()
     record(
         "T06",
-        "kill -9 during send, restart, resend same key",
-        "exactly 1 broker order",
+        "kill -9 at a random point of the submit, restart, resend same key",
+        "at most 1 broker order; resend is a duplicate with a final answer (not NEW)",
         {"resend": again, "bot_orders": len(orders)},
-        len(orders) == 1,
+        len(orders) <= 1 and again.get("duplicate") is True and again.get("state") != "NEW",
     )
     for o in orders:
         gw(
@@ -462,6 +466,74 @@ def run() -> None:
         )
 
 
+def run_t06() -> None:
+    """T06 on the broker: the Gateway dies right after the worker answered."""
+    preflight()
+    main_cfg = config_variant("main")
+    start_gateway(main_cfg)  # startup reconcile closes NEW intents of earlier crashes
+    kill_gateway()
+    bid, _ = tick()
+    price = round(bid - 150, 2)
+    body = {
+        "account_ref": "demo1",
+        "idempotency_key": key("t06-after-send"),
+        "symbol": SYMBOL,
+        "side": "BUY",
+        "kind": "LIMIT",
+        "volume": 0.01,
+        "price": price,
+        "sl": round(price - 2.5, 2),
+        "tp": round(price + 4.0, 2),
+    }
+    start_gateway(main_cfg, fault=True)
+    crashed: list[str] = []
+    try:
+        gw("POST", "/submit", body)
+    except httpx.HTTPError as exc:
+        crashed.append(type(exc).__name__)
+    assert _proc is not None
+    exit_code = _proc.wait(timeout=20)
+    orders_after_crash, _ = bot_items()
+    globals()["_proc"] = None
+    start_gateway(main_cfg)
+    again = gw("POST", "/submit", body)
+    orders, _ = bot_items()
+    record(
+        "T06",
+        "gateway exits right after send (fault hook), restart, resend same key",
+        "exactly 1 broker order; resend is a duplicate",
+        {
+            "gateway_exit": exit_code,
+            "client_error": crashed,
+            "orders_after_crash": len(orders_after_crash),
+            "resend": again,
+            "bot_orders": len(orders),
+        },
+        exit_code == 9
+        and len(orders_after_crash) == 1
+        and len(orders) == 1
+        and again.get("duplicate") is True,
+    )
+    for o in orders:
+        gw(
+            "POST",
+            "/cancel",
+            {
+                "account_ref": "demo1",
+                "idempotency_key": key(f"c{o['ticket']}"),
+                "ticket": o["ticket"],
+            },
+        )
+    orders, positions = bot_items()
+    record(
+        "cleanup",
+        "no bot order or position left",
+        "0 / 0",
+        {"orders": len(orders), "positions": len(positions)},
+        not orders and not positions,
+    )
+
+
 def _quiet(fn: Any) -> None:
     with contextlib.suppress(httpx.HTTPError):
         fn()
@@ -469,7 +541,7 @@ def _quiet(fn: Any) -> None:
 
 def main() -> int:
     try:
-        run()
+        run_t06() if "--only-t06" in sys.argv else run()
     finally:
         kill_gateway()
         out_dir = Path.home() / "moonie-data" / "reports"
