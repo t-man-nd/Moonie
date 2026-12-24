@@ -7,7 +7,7 @@
 | **Máy** | Ubuntu 22.04, 12 CPU, 15,4 GiB RAM; winehq-staging 12.0~rc3; Python Linux 3.12 (uv); Windows Python 3.12 trong Wine |
 | **Broker** | XM Demo 1 (`XMGlobal-MT5 6`, 1:100, 100 USD), Demo 2 (`XMGlobal-MT5 2`, chỉ đọc); MT5 build 6416, portable |
 | **Risk cap** | Phương án A (Host chọn 2026-12-24): tối đa 3 USD/lệnh, 5 lệnh market; profile `poc_lifecycle`, chỉ Demo 1 |
-| **Kết luận ngắn** | Wine **đạt** mọi test đã chạy, gồm vòng đời lệnh thật trên Demo 1: chống gửi trùng, timeout, crash, restart, stop, kill terminal. Container (T20) không kém native. Chưa có test nào FAIL ở lần chạy cuối. Còn **soak 72 h (T16) đang chạy**; gate v0.0 đóng hẳn khi soak đạt. |
+| **Kết luận ngắn** | Wine **đạt** mọi test đã chạy, gồm vòng đời lệnh thật trên Demo 1: chống gửi trùng, timeout, crash, restart, stop, kill terminal. Container (T20) không kém native. Mọi test T01–T15, T17–T20 đạt; chưa có test nào FAIL ở lần chạy cuối. Còn **soak 72 h (T16) đang chạy**; gate v0.0 đóng hẳn khi soak đạt. |
 
 Cách đọc trạng thái:
 - **PASS (Demo)**: đo thật trên XM Demo.
@@ -23,14 +23,14 @@ Bằng chứng lưu trong `~/moonie-data/reports/` (tên file theo giờ UTC).
 |---|---|---|---|
 | T01 | Sai login/server → chặn mọi command | **PASS (Demo)** | Worker từ chối khởi động `ACCOUNT_MISMATCH` sau 0,6 s, không mở cổng HTTP (`~/moonie-data/logs/worker-t01-mismatch.log`). |
 | T02 | LIVE / SANDBOX / Demo 2 không gửi được lệnh | **PASS (fixture)** + cấu hình thật | Schema chặn ngay khi nạp cấu hình. Máy thật: Demo 2 `execution_enabled=false`. Không gửi lệnh thử vào Demo 2 (theo quy tắc chỉ đọc). |
-| T03 | Spread rộng / quote stale → chặn ở worker | **PASS (Demo)** spread · stale chỉ fixture | Đặt trần spread 5 points, spread thật ~50 → `SPREAD_TOO_WIDE`, không có vị thế (`..._lifecycle.json`). Quote stale không ép được trên broker thật, nên chỉ có fixture. |
+| T03 | Spread rộng / quote stale → chặn ở worker | **PASS (Demo)** | Trần spread 5 points → `SPREAD_TOO_WIDE`. Giới hạn tuổi quote 1 ms → `QUOTE_STALE` ngay tại worker. Cả hai không mở vị thế (`..._lifecycle.json`, `20261224T052838Z_demo1_extra.json`). |
 | T04 | Sizing / lot / R:R / trần lệnh market | **PASS (Demo)** | SL 10 USD → `VOLUME_BELOW_MIN`; 0.02 lot → `LOT_ABOVE_CAP`; R:R 1.0 → `RR_BELOW_MIN`; lệnh market thứ 5 khi trần = 4 → `MARKET_OPEN_LIMIT` (`..._market_cap.json`). Tất cả `sent_to_worker=false`. |
 | T05 | Cùng idempotency key gửi 2 lần đồng thời | **PASS (Demo)** | Một lần gửi, lần kia `duplicate=true` cùng ticket; broker chỉ có 1 lệnh. |
 | T06 | Gateway chết giữa chừng → reconcile, gửi lại cùng key không trùng | **PASS (Demo)** | (a) Gateway thoát ngay **sau** khi broker nhận lệnh (điểm lỗi có chủ đích `MOONIE_FAULT_CRASH_AFTER_SEND`): khởi động lại → reconcile tìm thấy lệnh qua comment → gửi lại cùng key trả `RECONCILED, duplicate`, broker đúng 1 lệnh (`20261224T045557Z_...`). (b) Kill -9 **trong lúc** đang kiểm tra trước khi gửi → `BLOCKED GATEWAY_RESTARTED`, 0 lệnh. Lần chạy đầu của (b) lộ một lỗi, đã sửa (§7). |
 | T07 | Timeout → UNKNOWN → chặn tới khi reconcile | **PASS (Demo)** | Timeout worker 50 ms → `UNKNOWN WORKER_TIMEOUT`; lệnh tiếp → `UNRESOLVED_UNKNOWN`; khởi động lại + reconcile → 0 UNKNOWN, đúng 1 lệnh trên broker (lệnh vẫn tới broker dù đã timeout), sau đó đã hủy. |
-| T08 | Stop: tự hủy pending của bot, chặn mở | **PASS (Demo)** | Bật stop → pending của bot bị hủy; lệnh mới → `STOP_ACTIVE`. Giữ SL vị thế và không đụng lệnh Host: chỉ fixture (không có vị thế/lệnh Host lúc test). |
+| T08 | Stop: hủy pending bot, giữ vị thế + SL, không đụng lệnh Host | **PASS (Demo)** | Bật stop → pending của bot bị hủy; vị thế market của bot giữ nguyên SL; lệnh "Host" giả lập (magic 0) giữ nguyên; lệnh mới → `STOP_ACTIVE`; đóng vị thế vẫn được (`..._extra.json`). |
 | T09 | Restart khi stop bật | **PASS (Demo)** | Sau khi khởi động lại Gateway: `stop_on=true`, lệnh mới → `STOP_ACTIVE`. |
-| T10 | Kill terminal MT5 → chặn, tự kết nối lại, reconcile | **PASS (Demo)** kill terminal · mất mạng **UNVERIFIED** | Kill -9 terminal: health `connected=false`, lệnh → `DISCONNECTED` (không gửi). Worker tự kết nối lại (gắn vào terminal, không đăng nhập lại); Gateway mở khóa sau **20,7 s** (< 60 s). AlgoTrading vẫn bật (`..._t10.json`). Cắt mạng riêng cho Wine cần sudo nên chưa thử. |
+| T10 | Kill terminal / mất mạng → chặn, kết nối lại, reconcile | **PASS (Demo)** | Kill -9 terminal (native): lệnh → `DISCONNECTED`; Gateway mở khóa sau **20,7 s** (< 60 s), AlgoTrading vẫn bật (`..._t10.json`). Mất mạng (ngắt mạng container bằng `docker network disconnect`): terminal mất **~61 s** mới báo `connected=false`; có mạng lại thì kết nối lại sau **5 s**. Trong khoảng 61 s đó, lệnh market vẫn bị chặn nhờ giới hạn tuổi quote 10 s; xem §9. |
 | T11 | Symbol, hợp đồng, phiên, margin, `order_check`, offset giờ | **PASS (Demo)** | §3, `docs/symbol_mapping.json`. |
 | T11b | Comment pending được XM giữ nguyên | **PASS (Demo)** | `orders_get` đọc lại `mn:01MAK6...` đúng như đã gửi. Reconcile dùng comment này để tìm lệnh (T06, T07). |
 | T12 | Coverage H4/M15/tick | **PASS (Demo)** | §4. |
@@ -39,13 +39,13 @@ Bằng chứng lưu trong `~/moonie-data/reports/` (tên file theo giờ UTC).
 | T15 | Tài nguyên; Demo 2 cô lập | **PASS (Demo)** | 2 terminal + 2 worker + Gateway ≈ 1,2 GiB; snapshot Demo 2 không đổi qua 2 lần chạy test lệnh Demo 1. Một lần Demo 2 tự khởi động lại (§6). |
 | T16 | Soak 72 h | **RUNNING** | Bắt đầu 2026-12-24 05:25 UTC, terminal chạy trên Xvfb. Kết quả: `~/moonie-data/soak/20261224T052510Z_summary.json` (cập nhật mỗi giờ). |
 | T17 | `live.json` bị từ chối trước khi mở file | **PASS (fixture)** | |
-| T18 | `NOT_OWNER`, giới hạn sửa 3 lần/60 s | **PASS (Demo)** giới hạn sửa · `NOT_OWNER` chỉ fixture | Sửa SL lần 1 → ACCEPTED; sửa lần 2 ngay sau → `MODIFY_LIMIT`, SL trên broker giữ giá trị lần 1. `NOT_OWNER` cần lệnh do Host tự đặt nên chưa thử trên Demo. |
+| T18 | `NOT_OWNER`, giới hạn sửa 3 lần/60 s | **PASS (Demo)** | Sửa lần 2 trong 60 s → `MODIFY_LIMIT`, SL trên broker giữ giá trị lần 1. Bot sửa hoặc hủy lệnh "Host" giả lập (magic 0, đặt thẳng qua worker) → `NOT_OWNER` cả hai, lệnh không đổi. Chưa thử với lệnh Host thật đặt bằng tay. |
 | T19 | Một lệnh/symbol | **PASS (Demo)** | `DUPLICATE_EXPOSURE`, không gửi. |
 | T20 | Worker + terminal trong container | **PASS (Demo, chỉ đo)** | §5. Latency bằng native, RAM thấp hơn, tự kết nối lại sau 9,5 s. Image `moonie-t20:wine12rc3`, `docker/t20/`. |
 | B7 | AlgoTrading tắt → không gửi | **PASS (Demo)** | `TERMINAL_TRADE_DISABLED`, `sent_to_worker=false`. |
 | B1/§2.6 | Offset giờ server | **PASS (Demo)** | Gateway đo lại mỗi lần reconcile; trạng thái `OK` (+2 h = NY+7). |
 
-Kiểm tra chất lượng: 118 test tự động pass; `ruff` + `mypy --strict` sạch; CI GitHub Actions. Hai kịch bản test trên Demo: `scripts/demo_lifecycle.py` (18 bước, lần chạy cuối 18/18 PASS, `20261224T050244Z_demo1_lifecycle.json`) và `scripts/demo_t10.py`.
+Kiểm tra chất lượng: 118 test tự động pass; `ruff` + `mypy --strict` sạch; CI GitHub Actions. Kịch bản test trên Demo: `scripts/demo_lifecycle.py` (18/18 PASS lần cuối, `20261224T050244Z_demo1_lifecycle.json`), `scripts/demo_extra.py` (4/4 PASS), `scripts/demo_t10.py`.
 
 ## 2. Kiến trúc đã chạy
 
@@ -122,13 +122,16 @@ T20 so với native, đo cùng lúc, 300 lần mỗi chặng: p50 16,8 ms ở c�
 ## 8. Sai khác so với Demo / profile mục tiêu
 
 - Demo 100 USD: margin 0.01 lot chiếm ~36 %. Profile 1 % chặn gần hết lệnh market (`VOLUME_BELOW_MIN`), nên vòng đời lệnh market chạy với profile `poc_lifecycle` (3 USD). Profile này không phải profile giao dịch.
-- 4 lệnh market đã dùng (trần 5): mất tổng 2,32 USD (số dư 97,68 USD), chủ yếu do spread.
+- Đã dùng đủ 5/5 lệnh market của risk cap A: mất tổng 2,83 USD (số dư 97,17 USD), chủ yếu do spread.
 - Demo và Live có thể khác nhau về spread, khớp lệnh và lịch phiên.
 
 ## 9. Giới hạn của kết luận
 
 1. **T16 soak đang chạy**; chưa được tính PASS. Trong 72 h có ~12 h thị trường mở; phần còn lại là nghỉ Giáng sinh và cuối tuần, nên soak kiểm được cả trạng thái "thị trường đóng".
-2. Chưa thử: mất mạng (T10, cần sudo); `NOT_OWNER` với lệnh Host thật (T18); giữ SL vị thế khi stop và không đụng lệnh Host (T08); quote stale trên broker (T03). Các mục này đều đạt ở fixture.
+2. Lệnh Host trong T08/T18 là lệnh giả lập (magic 0, gửi thẳng qua worker), không phải lệnh anh đặt bằng tay. Mất mạng được thử trên terminal chạy trong container, không phải bản native.
+   - Khi mất mạng, terminal mất ~61 s mới báo mất kết nối, và trong lúc đó `account_info` vẫn trả số liệu cũ.
+   - Lệnh market được giới hạn tuổi quote (10 s) chặn. Lệnh pending gửi vào khoảng đó sẽ thành UNKNOWN và chặn lệnh mới cho tới khi reconcile.
+   - Đề xuất v0.1: health dùng thêm tuổi tick để báo sớm.
 3. "Thị trường đóng" và "giá cũ" chưa được phân biệt trong code (cả hai đều chặn). Việc này để cho v0.1.
 4. Ngưỡng latency chưa chốt; chưa có retention cho log.
 5. Worker không tự thử lại nếu lần kết nối đầu tiên khi khởi động thất bại; cần trình giám sát (systemd hoặc container restart) khởi động lại nó.
