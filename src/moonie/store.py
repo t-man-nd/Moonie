@@ -272,6 +272,15 @@ class Store:
         )
         return [_intent(r) for r in rows]
 
+    def count_market_opens(self, account_ref: str) -> int:
+        """OPEN intents of kind MARKET that may have reached the broker."""
+        rows = self._query(
+            "SELECT request_json FROM intents WHERE account_ref = ? AND action = 'OPEN'"
+            " AND state IN ('SUBMITTING', 'ACCEPTED', 'UNKNOWN', 'RECONCILED')",
+            [account_ref],
+        )
+        return sum(1 for r in rows if json.loads(r["request_json"]).get("kind") == "MARKET")
+
     # --- bot tickets (ownership) ----------------------------------------
 
     def add_bot_ticket(

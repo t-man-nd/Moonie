@@ -284,9 +284,9 @@ Mỗi khi Host quyết một việc, agent cập nhật dòng tương ứng. Kh�
 | 12 | Quyền sở hữu lệnh | Đồng ý `NOT_OWNER`; giới hạn sửa 3 lần/ticket, cách ≥ 60 s | 2026-12-24 | §2.3, T18 |
 | 13 | Demo 2 | Đăng nhập chỉ đọc để test cô lập, `execution_enabled=false` | 2026-12-24 | §4, T15 |
 | 14 | Đo margin trước khi chọn risk cap | Đồng ý; bước chỉ đọc trong T11 | 2026-12-24 | §5, T11 |
-| 15 | Chạy terminal không màn hình | `CHỜ` (trước T16, T10) | — | §3 |
+| 15 | Chạy terminal không màn hình | Xvfb (màn hình ảo) cho T10, T16; cần cài gói `xvfb` | 2026-12-24 | §3, T10, T16 |
 | 16 | Kiến trúc §2 | Duyệt; đã so với Miledas (`docs/proposal/miledas_comparison.md`) | 2026-12-24 | toàn plan |
-| 17 | Risk cap A/B/C (và X USD, N lệnh nếu A) | `CHỜ` (sau bước đo margin) | — | §5 |
+| 17 | Risk cap A/B/C (và X USD, N lệnh nếu A) | **A**: X = 3 USD/lệnh, N = 5 lệnh market; profile `poc_lifecycle` (chỉ Demo 1), lỗ ngày 5 %, tuần 10 %, 1 vị thế; còn lại dùng pending xa giá. Test sizing chạy riêng với `demo_1pct` (kỳ vọng BLOCKED) | 2026-12-24 | §5, T03–T10, T18, T19 |
 | 18 | Bộ đếm risk theo profile | Profile Demo 1%: lỗ ngày 3%, tuần 6%, rủi ro mở 3%, tối đa 3 vị thế | 2026-12-24 | §2.3, T04 |
 | 19 | Trần lot | 0.01 cho Demo trong v0.0; kiểm tra ở Gateway và worker | 2026-12-24 | §2.3, §2.5, §4, T04 |
 | 20 | CI | GitHub Actions: ruff + mypy + pytest | 2026-12-24 | §7 |
@@ -294,6 +294,6 @@ Mỗi khi Host quyết một việc, agent cập nhật dòng tương ứng. Kh�
 | 22 | Bản Wine | Giữ winehq-staging 12.0~rc3; ghi rõ trong báo cáo | 2026-12-24 | §0, §3 |
 
 ### 9.2 Còn cần Host
-1. Risk cap A/B/C sau bước đo margin (#17).
-2. Cách chạy terminal không màn hình (#15), trước T16.
+1. Cài `xvfb` (cần sudo) cho T10, T16 (#15).
+2. AlgoTrading trong terminal `C:\MT5\demo1` của prefix Moonie (đo 2026-12-24: `Enabled=0`).
 3. Host tự nhập thông tin XM Demo vào file secret. Agent không nhận mật khẩu qua chat.

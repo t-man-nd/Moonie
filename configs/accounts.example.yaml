@@ -27,6 +27,14 @@ risk_profiles:
     max_positions: 3
     min_net_rr: 1.5
     commission_per_lot: 0.0  # TBD/POC: đo trên XM
+  poc_lifecycle:            # POC_LIFECYCLE, plan §5 phương án A (Host chọn 2026-12-24). Chỉ Demo 1.
+    risk_per_trade_pct: 3.0  # 3 USD trên tài khoản 100 USD
+    daily_loss_pct: 5.0
+    weekly_loss_pct: 10.0
+    open_risk_pct: 3.0
+    max_positions: 1
+    min_net_rr: 1.5
+    max_market_opens: 5      # tổng số lệnh market được mở
 
 accounts:
   - account_ref: demo1

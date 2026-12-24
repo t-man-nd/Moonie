@@ -42,6 +42,9 @@ class RiskProfile(BaseModel):
     max_positions: Annotated[int, Field(ge=1, le=20)]
     min_net_rr: Annotated[float, Field(ge=1.0)] = 1.5
     commission_per_lot: Annotated[float, Field(ge=0)] = 0.0  # TBD/POC: measure on XM
+    # POC_LIFECYCLE cap (plan §5, option A): total MARKET opens allowed on the
+    # account; None = no count limit. Only meant for the Demo lifecycle test.
+    max_market_opens: Annotated[int, Field(ge=1, le=20)] | None = None
 
 
 class Account(BaseModel):

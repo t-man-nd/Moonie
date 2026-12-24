@@ -149,3 +149,26 @@ def test_sell_side_market(env: Env, key: KeyFactory) -> None:
 
 def _modify(k: str, ticket: int, *, sl: float, tp: float, price: float = 0.0) -> ModifyCommand:
     return ModifyCommand("demo1", k, ticket, sl=sl, tp=tp, price=price)
+
+
+def test_poc_lifecycle_cap_counts_market_opens(env: Env, key: KeyFactory) -> None:
+    """Plan §5 option A: at most N market opens; pendings, close and cancel stay allowed."""
+    data = config_data()
+    data["risk_profiles"]["demo_1pct"]["max_market_opens"] = 2
+    env.config = MoonieConfig.model_validate(data)
+    env.gateway = env._make_gateway()
+    env.gateway.reconcile("demo1")
+    for _ in range(2):
+        opened = env.gateway.submit(market_buy(key()))
+        assert opened.state == "ACCEPTED" and opened.broker_ticket
+        assert env.gateway.close("demo1", key(), opened.broker_ticket).state == "ACCEPTED"
+    sent = len(env.demo1.requests_received)
+    third = env.gateway.submit(market_buy(key()))
+    assert (third.state, third.reason) == ("BLOCKED", Reason.MARKET_OPEN_LIMIT)
+    assert len(env.demo1.requests_received) == sent  # nothing reached the worker
+    placed = env.gateway.submit(far_buy_limit(key()))
+    assert placed.state == "ACCEPTED" and placed.broker_ticket
+    assert env.gateway.cancel("demo1", key(), placed.broker_ticket).state == "ACCEPTED"
+    # The count survives a restart (it lives in the intent store).
+    env.restart().reconcile("demo1")
+    assert env.gateway.submit(market_buy(key())).reason == Reason.MARKET_OPEN_LIMIT

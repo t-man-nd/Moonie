@@ -703,6 +703,13 @@ class Gateway:
         if any(o.magic == account.magic and o.symbol == cmd.symbol for o in broker_items):
             raise _Blocked(Reason.DUPLICATE_EXPOSURE)
 
+        if (
+            cmd.kind is OrderKind.MARKET
+            and profile.max_market_opens is not None
+            and self._store.count_market_opens(ref) >= profile.max_market_opens
+        ):
+            raise _Blocked(Reason.MARKET_OPEN_LIMIT)
+
         spec = worker.symbol_info(cmd.symbol)
         tick = worker.tick(cmd.symbol)
         self._raise_if(risk.check_volume(cmd.volume, spec, account.max_lot_per_order))
