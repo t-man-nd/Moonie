@@ -253,3 +253,12 @@ def test_e2e_worker_down_blocks(running: Running) -> None:
     with pytest.raises(WorkerError) as info:
         down.send(request())
     assert info.value.may_have_sent is False
+
+
+def test_order_check_is_read_only(running: Running) -> None:
+    """T11 sample: order_check runs even on a stale quote and never sends."""
+    running.mt5.tick_age_ms = 600_000
+    result = running.client.check(request())
+    assert result["retcode"] == 0 and "comment" not in result["request"]
+    assert running.client.check(request(volume=0.02)) == {"reason": "LOT_ABOVE_CAP"}
+    assert running.mt5.sent == [] and "order_send" not in running.mt5.calls

@@ -23,7 +23,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -345,6 +345,35 @@ class MT5Worker:
             tp=p.tp,
         )
 
+    def check(self, req: OrderRequest) -> dict[str, Any]:
+        """Read-only `order_check` for an OPEN request (T11, plan §5). Never sends.
+
+        Runs the same worker-side checks as `send` except the quote freshness
+        block, so a sample can be measured while the market is quiet.
+        """
+        if req.action is not Action.OPEN:
+            raise CallFailed("check supports OPEN only")
+        self._ensure_connected()
+        a = self.mt5.account_info()
+        if a is None:
+            raise Unavailable("account_info unavailable")
+        reason = worker_rules.account_reason(
+            a.login, a.server, req.expected_login, req.expected_server
+        ) or worker_rules.lot_reason(req.volume, req.max_lot)
+        if reason:
+            return {"reason": reason}
+        # Quote age/spread limits do not apply to a measurement that sends nothing.
+        relaxed = replace(req, max_quote_age_ms=10**12, max_spread_points=10**9)
+        mt5_request, reason = self._build_request(relaxed)
+        if reason:
+            return {"reason": reason}
+        result = self.mt5.order_check(mt5_request)
+        if result is None:
+            raise CallFailed(f"order_check: {self.mt5.last_error()}")
+        out = {k: v for k, v in result._asdict().items() if k != "request"}
+        out["request"] = {k: v for k, v in mt5_request.items() if k != "comment"}
+        return out
+
     # --- writes (docs/structure/03 "một lệnh ghi") ------------------------------
 
     def send(self, req: OrderRequest) -> SendResult:
@@ -572,6 +601,9 @@ def make_handler(worker: MT5Worker) -> type[BaseHTTPRequestHandler]:
                 case "send":
                     request = from_wire(OrderRequest, body)
                     self._run(lambda: worker.send(request), write=True)
+                case "check":
+                    request = from_wire(OrderRequest, body)
+                    self._run(lambda: worker.check(request))
                 case "calc_profit":
                     side = Side(body["side"])
                     self._run(

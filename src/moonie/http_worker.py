@@ -118,3 +118,8 @@ class HttpWorker:
 
     def send(self, request: OrderRequest) -> SendResult:
         return from_wire(SendResult, self._call("POST", "/send", write=True, json=to_wire(request)))
+
+    def check(self, request: OrderRequest) -> dict[str, Any]:
+        """Read-only order_check; nothing is sent to the broker."""
+        data: dict[str, Any] = self._call("POST", "/check", json=to_wire(request))
+        return data
