@@ -74,6 +74,36 @@ def _parser() -> argparse.ArgumentParser:
     probe.add_argument("symbol")
     probe.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
 
+    check = sub.add_parser("order-check", help="read-only order_check sample (sends nothing)")
+    check.add_argument("account_ref")
+    check.add_argument("symbol")
+    check.add_argument("--sl-usd", type=float, default=5.0)
+    check.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+
+    collect = sub.add_parser("collect", help="backfill bars/ticks to Parquet + coverage (T12)")
+    collect.add_argument("account_ref")
+    collect.add_argument("symbol")
+    collect.add_argument("--tf", default="M15,H4")
+    collect.add_argument("--from", dest="start", required=True, help="UTC date, e.g. 2022-01-01")
+    collect.add_argument("--to", dest="end", help="UTC date (default: now)")
+    collect.add_argument("--tick-days", type=int, default=0)
+    collect.add_argument("--tick-quota-gb", type=float, default=5.0)
+    collect.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+
+    replay = sub.add_parser("replay-check", help="stored Parquet vs fresh broker data (T13)")
+    replay.add_argument("account_ref")
+    replay.add_argument("symbol")
+    replay.add_argument("--tf", default="M15,H4")
+    replay.add_argument("--sample-days", type=int, default=30)
+    replay.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+
+    bench = sub.add_parser("bench", help="read-path latency and CPU/RAM (T14, T15)")
+    bench.add_argument("account_ref")
+    bench.add_argument("symbol")
+    bench.add_argument("-n", type=int, default=500)
+    bench.add_argument("--window-s", type=float, default=60.0)
+    bench.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+
     for name in ("health", "reconcile", "build-confirm"):
         sub.add_parser(name).add_argument("account_ref")
 
@@ -109,6 +139,13 @@ def _parser() -> argparse.ArgumentParser:
     resolve.add_argument("account_ref")
     resolve.add_argument("intent_id")
     return parser
+
+
+OPS_COMMANDS = ("worker", "gateway", "probe", "order-check", "collect", "replay-check", "bench")
+
+
+def _utc_date(text: str) -> datetime:
+    return datetime.fromisoformat(text).replace(tzinfo=UTC)
 
 
 def _local(args: argparse.Namespace) -> int | None:
@@ -147,7 +184,7 @@ def _local(args: argparse.Namespace) -> int | None:
     if args.command == "token":
         print(f"token written to {write_new_token()} (mode 600)")
         return 0
-    if args.command in ("worker", "gateway", "probe"):
+    if args.command in OPS_COMMANDS:
         return _ops(args)
     return None
 
@@ -165,6 +202,28 @@ def _ops(args: argparse.Namespace) -> int:
         return 1
     if args.command == "probe":
         _print(ops.probe(account, args.symbol, read_token(), config.limits.worker_timeout_s))
+        return 0
+    if args.command == "order-check":
+        _print(ops.order_check_sample(account, config, args.symbol, args.sl_usd, read_token()))
+        return 0
+    if args.command == "collect":
+        start = _utc_date(args.start)
+        end = _utc_date(args.end) if args.end else datetime.now(UTC)
+        tfs = args.tf.split(",")
+        report = ops.collect(
+            account, args.symbol, tfs, start, end, args.tick_days, args.tick_quota_gb, read_token()
+        )
+        _print(report)
+        return 0
+    if args.command == "replay-check":
+        result = ops.replay_check(
+            account, args.symbol, args.tf.split(","), args.sample_days, read_token()
+        )
+        _print(result)
+        bad = sum(t["mismatched"] + t["missing_in_store"] for t in result["tfs"].values())
+        return 3 if bad else 0
+    if args.command == "bench":
+        _print(ops.bench(account, config, args.symbol, args.n, args.window_s, read_token()))
         return 0
     argv, env = ops.worker_command(account, ops.port_of(account))
     if args.action == "command":

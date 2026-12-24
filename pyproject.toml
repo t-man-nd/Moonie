@@ -36,5 +36,5 @@ strict = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["MetaTrader5"]
+module = ["MetaTrader5", "pyarrow", "pyarrow.*", "psutil"]
 ignore_missing_imports = true
