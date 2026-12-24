@@ -2,158 +2,154 @@
 
 | | |
 |---|---|
-| **Ngày** | 2026-12-24 |
+| **Ngày** | 2026-12-24 (soak T16 kết thúc 2026-12-27 05:25 UTC) |
 | **Branch** | `v0.0` |
 | **Máy** | Ubuntu 22.04, 12 CPU, 15,4 GiB RAM; winehq-staging 12.0~rc3; Python Linux 3.12 (uv); Windows Python 3.12 trong Wine |
-| **Broker** | XM Demo 1 (`XMGlobal-MT5 6`, 1:100, 100 USD), Demo 2 (`XMGlobal-MT5 2`, chỉ đọc); MT5 terminal build 6416, portable |
-| **Kết luận ngắn** | Phần **chỉ đọc** trên Wine **đạt**: kết nối, định danh, dữ liệu, replay, latency, tài nguyên, cô lập 2 terminal. Phần **gửi lệnh trên broker** **chưa có bằng chứng (UNVERIFIED)**: AlgoTrading trong terminal Moonie đang tắt và risk cap §5 chưa được chọn. Gate v0.0 **chưa đóng**. |
+| **Broker** | XM Demo 1 (`XMGlobal-MT5 6`, 1:100, 100 USD), Demo 2 (`XMGlobal-MT5 2`, chỉ đọc); MT5 build 6416, portable |
+| **Risk cap** | Phương án A (Host chọn 2026-12-24): tối đa 3 USD/lệnh, 5 lệnh market; profile `poc_lifecycle`, chỉ Demo 1 |
+| **Kết luận ngắn** | Wine **đạt** mọi test đã chạy, gồm vòng đời lệnh thật trên Demo 1: chống gửi trùng, timeout, crash, restart, stop, kill terminal. Container (T20) không kém native. Chưa có test nào FAIL ở lần chạy cuối. Còn **soak 72 h (T16) đang chạy**; gate v0.0 đóng hẳn khi soak đạt. |
 
 Cách đọc trạng thái:
 - **PASS (Demo)**: đo thật trên XM Demo.
-- **PASS (fixture)**: chỉ đạt với `FakeWorker` hoặc `MetaTrader5` giả. Đây chưa phải bằng chứng từ broker.
-- **UNVERIFIED**: chưa chạy được trên Demo; ghi rõ lý do.
+- **PASS (fixture)**: chỉ đạt với `FakeWorker` hoặc `MetaTrader5` giả.
+- **RUNNING**: đang chạy, chưa có kết quả.
+- **UNVERIFIED**: chưa chạy được; ghi rõ lý do.
 
-Chưa có mục nào FAIL.
+Bằng chứng lưu trong `~/moonie-data/reports/` (tên file theo giờ UTC).
 
 ## 1. Kết quả từng test
 
 | ID | Nội dung | Trạng thái | Bằng chứng / ghi chú |
 |---|---|---|---|
-| T01 | Sai login/server → chặn mọi command | **PASS (Demo)** + fixture | Worker trỏ vào terminal Demo 1 với login sai trong cấu hình → từ chối khởi động `ACCOUNT_MISMATCH` sau 0,6 s, không mở cổng HTTP. Log `~/moonie-data/logs/worker-t01-mismatch.log`. Test `test_t01_refuses_to_start_on_wrong_account`. |
-| T02 | LIVE / SANDBOX / Demo 2 không gửi được lệnh | **PASS (fixture)**, cấu hình thật đã kiểm | Schema chặn ngay khi nạp cấu hình (`test_config`, `test_gateway_access`). Trên máy thật: `moonie health demo2` → `execution_enabled=false`. Không gửi lệnh thử vào Demo 2 (theo quy tắc chỉ đọc). |
-| T03 | Quote stale / spread rộng → chặn mở; hủy vẫn được | PASS (fixture) · Demo **UNVERIFIED** | Worker kiểm tra giá ngay lúc gửi (`test_worker_checks_before_order_send`, `test_cancel_skips_quote_check`). Cần AlgoTrading. |
-| T04 | Volume / lot cap / margin / R:R / bộ đếm risk → reason code | PASS (fixture) · Demo **một phần** | `order_check` thật (§3): worker chặn lệnh 0.02 lot `LOT_ABOVE_CAP` trước MT5. Các reason khác chỉ có fixture. |
-| T05 | Hai request cùng idempotency key → ≤ 1 lệnh | PASS (fixture) · Demo **UNVERIFIED** | `test_gateway_orders`. Cần gửi pending thật. |
-| T06 | Kill Gateway giữa chừng → reconcile, không trùng | PASS (fixture) · Demo **UNVERIFIED** | `test_gateway_recovery`. |
-| T07 | Timeout → UNKNOWN → chặn tới khi reconcile | PASS (fixture qua HTTP thật) · Demo **UNVERIFIED** | `test_e2e_send_timeout_becomes_unknown_then_reconciles` (HTTP thật, MT5 giả). |
-| T08 | Stop: chặn mở, cho hủy, giữ SL, không đụng lệnh Host | PASS (fixture) · Demo **UNVERIFIED** | `test_gateway_stop_owner`. |
-| T09 | Restart khi stop bật → vẫn khóa, giữ bộ đếm | PASS (fixture) · Demo **UNVERIFIED** | `test_gateway_recovery`. |
-| T10 | Mất mạng / kill terminal → health báo, reconcile lại | Fixture một phần · Demo **UNVERIFIED** | `test_e2e_worker_down_blocks`. Chưa kill terminal thật: đợi quyết định chạy headless (#15). |
-| T11 | Symbol, hợp đồng, phiên, margin/profit, `order_check`, offset giờ | **PASS (Demo)** | §3 và `docs/symbol_mapping.json`. Snapshot `~/moonie-data/snapshots/symbol_info/20261224T030240Z_demo1_GOLD.json`; `order_check` `~/moonie-data/reports/20261224T034640Z_demo1_order_check.json`. |
-| T11b | Comment của pending có được XM giữ nguyên | **UNVERIFIED** | Cần đặt pending thật. |
-| T12 | Coverage H4/M15/tick | **PASS (Demo)** | §4. Báo cáo `~/moonie-data/reports/20261224T03*_demo1_collect.json`. |
-| T13 | Đọc lại Parquet khớp nguồn | **PASS (Demo)** | 3 081 nến M15 trên 42 ngày và 132 nến H4 trên 41 ngày rải đều: **0 sai lệch**, 0 nến thiếu. Có 1 nến M15 "thừa" trong kho, giải thích ở §4. Báo cáo `..._replay_check.json`. |
-| T14 | Latency theo chặng | Chặng đọc **PASS (Demo)** · chặng lệnh **UNVERIFIED** | §5. Chưa có ngưỡng latency được chốt; số đo nằm rất xa ngưỡng quote stale 10 s. |
-| T15 | Tài nguyên; Demo 2 chỉ đọc, cô lập | Tài nguyên **PASS (Demo)** · cô lập khi có lệnh **UNVERIFIED** | §5. Hai terminal + hai worker + Gateway ≈ 1,2 GiB < ngưỡng 3 GiB. Phần "gửi lệnh qua Demo 1, Demo 2 không đổi" cần gửi lệnh. |
-| T16 | Soak 72 h | **UNVERIFIED** | Chưa chạy; cần quyết định headless (#15). |
-| T17 | Trỏ tới `live.json` → từ chối trước khi mở file | **PASS (fixture)** | `test_t17_live_json_refused_before_open`, `test_config`. |
-| T18 | `NOT_OWNER`, giới hạn sửa 3 lần/60 s | PASS (fixture) · Demo **UNVERIFIED** | `test_gateway_stop_owner`, worker chặn `NOT_OWNER` trước MT5. |
-| T19 | `DUPLICATE_EXPOSURE` | PASS (fixture) · Demo **UNVERIFIED** | `test_gateway_orders`. |
-| T20 | Worker + terminal trong container | **UNVERIFIED** | Chưa làm. Docker hoãn tới v0.1 (#8); hiện chạy native. |
-| B7 | AlgoTrading tắt → không gửi được | **PASS (Demo)** | `moonie submit demo1 ... LIMIT 0.01 @3500` → `BLOCKED TERMINAL_TRADE_DISABLED`, `sent_to_worker=false`. |
+| T01 | Sai login/server → chặn mọi command | **PASS (Demo)** | Worker từ chối khởi động `ACCOUNT_MISMATCH` sau 0,6 s, không mở cổng HTTP (`~/moonie-data/logs/worker-t01-mismatch.log`). |
+| T02 | LIVE / SANDBOX / Demo 2 không gửi được lệnh | **PASS (fixture)** + cấu hình thật | Schema chặn ngay khi nạp cấu hình. Máy thật: Demo 2 `execution_enabled=false`. Không gửi lệnh thử vào Demo 2 (theo quy tắc chỉ đọc). |
+| T03 | Spread rộng / quote stale → chặn ở worker | **PASS (Demo)** spread · stale chỉ fixture | Đặt trần spread 5 points, spread thật ~50 → `SPREAD_TOO_WIDE`, không có vị thế (`..._lifecycle.json`). Quote stale không ép được trên broker thật, nên chỉ có fixture. |
+| T04 | Sizing / lot / R:R / trần lệnh market | **PASS (Demo)** | SL 10 USD → `VOLUME_BELOW_MIN`; 0.02 lot → `LOT_ABOVE_CAP`; R:R 1.0 → `RR_BELOW_MIN`; lệnh market thứ 5 khi trần = 4 → `MARKET_OPEN_LIMIT` (`..._market_cap.json`). Tất cả `sent_to_worker=false`. |
+| T05 | Cùng idempotency key gửi 2 lần đồng thời | **PASS (Demo)** | Một lần gửi, lần kia `duplicate=true` cùng ticket; broker chỉ có 1 lệnh. |
+| T06 | Gateway chết giữa chừng → reconcile, gửi lại cùng key không trùng | **PASS (Demo)** | (a) Gateway thoát ngay **sau** khi broker nhận lệnh (điểm lỗi có chủ đích `MOONIE_FAULT_CRASH_AFTER_SEND`): khởi động lại → reconcile tìm thấy lệnh qua comment → gửi lại cùng key trả `RECONCILED, duplicate`, broker đúng 1 lệnh (`20261224T045557Z_...`). (b) Kill -9 **trong lúc** đang kiểm tra trước khi gửi → `BLOCKED GATEWAY_RESTARTED`, 0 lệnh. Lần chạy đầu của (b) lộ một lỗi, đã sửa (§7). |
+| T07 | Timeout → UNKNOWN → chặn tới khi reconcile | **PASS (Demo)** | Timeout worker 50 ms → `UNKNOWN WORKER_TIMEOUT`; lệnh tiếp → `UNRESOLVED_UNKNOWN`; khởi động lại + reconcile → 0 UNKNOWN, đúng 1 lệnh trên broker (lệnh vẫn tới broker dù đã timeout), sau đó đã hủy. |
+| T08 | Stop: tự hủy pending của bot, chặn mở | **PASS (Demo)** | Bật stop → pending của bot bị hủy; lệnh mới → `STOP_ACTIVE`. Giữ SL vị thế và không đụng lệnh Host: chỉ fixture (không có vị thế/lệnh Host lúc test). |
+| T09 | Restart khi stop bật | **PASS (Demo)** | Sau khi khởi động lại Gateway: `stop_on=true`, lệnh mới → `STOP_ACTIVE`. |
+| T10 | Kill terminal MT5 → chặn, tự kết nối lại, reconcile | **PASS (Demo)** kill terminal · mất mạng **UNVERIFIED** | Kill -9 terminal: health `connected=false`, lệnh → `DISCONNECTED` (không gửi). Worker tự kết nối lại (gắn vào terminal, không đăng nhập lại); Gateway mở khóa sau **20,7 s** (< 60 s). AlgoTrading vẫn bật (`..._t10.json`). Cắt mạng riêng cho Wine cần sudo nên chưa thử. |
+| T11 | Symbol, hợp đồng, phiên, margin, `order_check`, offset giờ | **PASS (Demo)** | §3, `docs/symbol_mapping.json`. |
+| T11b | Comment pending được XM giữ nguyên | **PASS (Demo)** | `orders_get` đọc lại `mn:01MAK6...` đúng như đã gửi. Reconcile dùng comment này để tìm lệnh (T06, T07). |
+| T12 | Coverage H4/M15/tick | **PASS (Demo)** | §4. |
+| T13 | Đọc lại Parquet khớp nguồn | **PASS (Demo)** | 0 sai lệch trên 3 081 nến M15 và 132 nến H4. |
+| T14 | Latency | **PASS (Demo)** (chỉ đo; chưa chốt ngưỡng) | §5: đọc 15–17 ms (p50), lệnh broker ~205 ms. |
+| T15 | Tài nguyên; Demo 2 cô lập | **PASS (Demo)** | 2 terminal + 2 worker + Gateway ≈ 1,2 GiB; snapshot Demo 2 không đổi qua 2 lần chạy test lệnh Demo 1. Một lần Demo 2 tự khởi động lại (§6). |
+| T16 | Soak 72 h | **RUNNING** | Bắt đầu 2026-12-24 05:25 UTC, terminal chạy trên Xvfb. Kết quả: `~/moonie-data/soak/20261224T052510Z_summary.json` (cập nhật mỗi giờ). |
+| T17 | `live.json` bị từ chối trước khi mở file | **PASS (fixture)** | |
+| T18 | `NOT_OWNER`, giới hạn sửa 3 lần/60 s | **PASS (Demo)** giới hạn sửa · `NOT_OWNER` chỉ fixture | Sửa SL lần 1 → ACCEPTED; sửa lần 2 ngay sau → `MODIFY_LIMIT`, SL trên broker giữ giá trị lần 1. `NOT_OWNER` cần lệnh do Host tự đặt nên chưa thử trên Demo. |
+| T19 | Một lệnh/symbol | **PASS (Demo)** | `DUPLICATE_EXPOSURE`, không gửi. |
+| T20 | Worker + terminal trong container | **PASS (Demo, chỉ đo)** | §5. Latency bằng native, RAM thấp hơn, tự kết nối lại sau 9,5 s. Image `moonie-t20:wine12rc3`, `docker/t20/`. |
+| B7 | AlgoTrading tắt → không gửi | **PASS (Demo)** | `TERMINAL_TRADE_DISABLED`, `sent_to_worker=false`. |
+| B1/§2.6 | Offset giờ server | **PASS (Demo)** | Gateway đo lại mỗi lần reconcile; trạng thái `OK` (+2 h = NY+7). |
 
-Kiểm tra chất lượng: 111 test tự động pass; `ruff` và `mypy --strict` sạch; CI GitHub Actions. Đã thử cố ý làm hỏng 6 kiểm tra an toàn, mỗi lần đều có test báo lỗi (plan §7.1).
+Kiểm tra chất lượng: 118 test tự động pass; `ruff` + `mypy --strict` sạch; CI GitHub Actions. Hai kịch bản test trên Demo: `scripts/demo_lifecycle.py` (18 bước, lần chạy cuối 18/18 PASS, `20261224T050244Z_demo1_lifecycle.json`) và `scripts/demo_t10.py`.
 
 ## 2. Kiến trúc đã chạy
 
-- Linux Gateway (FastAPI, `127.0.0.1:18800`, bearer token, SQLite WAL) ↔ HTTP loopback ↔ `mt5_worker` (Windows Python trong Wine, một luồng MT5, `127.0.0.1:18801/18802`) ↔ terminal portable `C:\MT5\demo1`, `C:\MT5\demo2` trong prefix `~/.wine-moonie-xmdemo`.
+- Linux Gateway (FastAPI, `127.0.0.1:18800`, bearer token, SQLite WAL) ↔ HTTP loopback ↔ `mt5_worker` (Windows Python trong Wine, một luồng MT5) ↔ terminal portable `C:\MT5\demo1`, `C:\MT5\demo2` trong prefix `~/.wine-moonie-xmdemo`.
 - Prefix `~/.wine` và `~/.mt5` của Host không bị động tới.
-- Khi khởi động, Gateway reconcile từng tài khoản. Tài khoản không có worker thì bị khóa (Demo 2 lúc chưa chạy worker: "stays locked").
+- Lệnh thật đi qua đủ các lớp: Gateway (cấu hình, quyền, risk, ghi intent trước khi gửi) → worker (định danh, magic, trần lot, giá và spread ngay lúc gửi, `order_check`) → MT5.
 
-## 3. Hợp đồng GOLD và `order_check` (T11)
+## 3. Hợp đồng GOLD, `order_check`, phiên (T11)
 
 | Số đo | Giá trị |
 |---|---|
 | Symbol | `GOLD` (`Derivatives\Spot Metals\GOLD`) |
 | Contract / min lot / step / max | 100 oz / 0.01 / 0.001 / 50 |
-| Tick value | 1 USD mỗi 0.01 giá cho 1 lot; 0.01 lot mất 1 USD cho mỗi 1 USD giá |
 | Khớp lệnh | Market, chỉ IOC; stops/freeze level 0 |
-| Margin 0.01 lot | 36,33–36,34 USD (≈ 36 % tài khoản 100 USD) |
-| `order_check` BUY market 0.01 lot, SL 5 USD | retcode 0 "Done", margin 36,33, margin free 63,67, margin level 275 % |
-| `order_check` BUY LIMIT xa giá 100 USD | retcode 0, margin 0 (pending chưa giữ margin) |
-| Lệnh 0.02 lot | worker chặn `LOT_ABOVE_CAP`, không gọi MT5 |
-| Spread lúc đo | ~51 points (0,51 USD) |
-| Offset giờ server | +2 h đo được = công thức New York + 7 |
-| Lịch phiên (giờ server, suy từ 100 000 nến M15 và tick) | Thứ Hai 01:00 → thứ Sáu 23:59. Nghỉ mỗi ngày **00:00–01:00** (779 lần; 63 lần nghỉ 23:00–00:00). Tick xác nhận khoảng trống ~1 h mỗi ngày. |
-| Ngày lễ quan sát được | Thứ Sáu Tuần Thánh (đóng ~73 h), 24/12 và 31/12 đóng sớm (~17:45 UTC, mở lại 06:00 UTC ngày 26/12 và 2/1) |
-
-Hệ quả cho risk (§5 plan): với profile 1 % trên 100 USD, SL chỉ được cách khoảng 1 USD giá, xấp xỉ 2 lần spread. Hầu hết lệnh GOLD market sẽ bị chặn `VOLUME_BELOW_MIN`. Kết quả này hợp lệ, nhưng vì vậy cần Host chọn A/B/C để có bằng chứng vòng đời lệnh.
+| Margin 0.01 lot | 36,33 USD (≈ 36 % tài khoản 100 USD) |
+| `order_check` BUY 0.01, SL 5 USD | retcode 0, margin level 275 % |
+| Spread | ~45–51 points (0,45–0,51 USD) |
+| Offset giờ server | +2 h = NY+7 |
+| Lịch phiên (giờ server) | Thứ Hai 01:00 → thứ Sáu 23:59; nghỉ mỗi ngày 00:00–01:00 |
+| Lễ | Thứ Sáu Tuần Thánh đóng ~73 h; 24/12 và 31/12 đóng sớm ~17:45 UTC |
 
 ## 4. Dữ liệu (T12, T13)
 
-Layout `~/moonie-data/raw/{bars,ticks}/broker=XM/symbol=GOLD/...` theo plan §4. Mỗi dòng có `server_time`, `open_time_utc`/`close_time_utc` (hoặc `time_utc`), `ingest_at`, `available_at` (null vì là dữ liệu tải bù), `source`. Tổng dung lượng 55 MB.
-
 | | M15 | H4 | Tick |
 |---|---|---|---|
-| Lấy được | 100 000 nến, 2022-09-29 → 2026-12-24 | 24 142 nến, 2001-06-03 → 2026-12-23 | 910 330 tick (21–24/12) |
-| Trùng / sai thứ tự / lệch lưới / OHLC sai | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | 0 crossed/zero, 0 sai thứ tự |
-| Thời gian thu | 2,5 s (16 truy vấn) | 4,2 s (14 truy vấn) | ~4,5 s/ngày, ~4,3 MB Parquet/ngày |
+| Lấy được | 100 000 nến, 2022-09-29 → nay | 24 142 nến, 2001-06-03 → nay | ~290 000/ngày |
+| Trùng / sai thứ tự / lệch lưới / OHLC sai | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | 0 |
 
 Phát hiện:
-1. **M15 chỉ có cửa sổ trượt 100 000 nến**: đây là "Max bars" của terminal. Khi T13 chạy, nến cũ nhất (2022-09-29 08:00) đã rơi khỏi terminal; Parquet vẫn còn giữ nó. Muốn có lịch sử M15 dài, Moonie phải tự lưu và thu đều đặn. Chưa thử tăng "Max bars" (`TBD`).
-2. **H4 trước 2013-05-09 là nến ngày**: ~260 nến/năm, mỗi nến cách nhau 24 h. Dữ liệu H4 thật bắt đầu từ 2013-05-09 (~1 540 nến/năm từ 2014). Dữ liệu trước đó không được dùng như H4.
-3. Truy vấn một khoảng rỗng vẫn trả về 1 nến **nằm ngoài** khoảng hỏi. Collector lọc theo thời gian (2 nến bị loại khi thu).
-4. Nến đang hình thành bị loại; chỉ lưu nến đã đóng.
-5. Truy vấn ~70 000 nến một lần → `Invalid params`. Collector chia mỗi lần 120 ngày (M15) và 720 ngày (H4).
-6. Nến H4 căn theo nửa đêm giờ server (21:00/22:00 UTC), không theo UTC.
+1. **M15 chỉ có cửa sổ trượt 100 000 nến** ("Max bars" của terminal): nến cũ tự rơi khỏi terminal. Moonie phải tự lưu và thu đều đặn; soak đang thu bù mỗi 30 phút.
+2. **H4 trước 2013-05-09 là nến ngày.** H4 thật bắt đầu từ 2013-05-09.
+3. Hỏi một khoảng không có dữ liệu vẫn nhận về 1 nến nằm ngoài khoảng; collector đã lọc. Nến đang hình thành bị loại.
+4. Một truy vấn ~70 000 nến bị từ chối → collector chia nhỏ truy vấn.
 
-T13: các nến đã lưu khớp hoàn toàn với lần truy vấn mới (thời gian, OHLC, tick volume, spread, real volume). Riêng nến "thừa" là nến đã rơi khỏi cửa sổ 100 000 nến nói ở phát hiện 1.
+## 5. Latency và tài nguyên (T14, T15, T20)
 
-Quota: collector dừng thu tick khi thư mục tick vượt `--tick-quota-gb` (mặc định 5 GB). Chưa có retention cho log (xem §7).
+| Chặng | p50 | p95 | p99 |
+|---|---|---|---|
+| Linux → worker `/health` (native) | 15–17 ms | 17–28 ms | ~30 ms |
+| Linux → worker `/tick` (native) | 16–17 ms | 19–29 ms | ~31 ms |
+| Linux → Gateway `/health` | 75 ms | 89 ms | 95 ms |
+| Lệnh market/pending tới broker (log terminal) | ~205 ms | | |
 
-## 5. Latency và tài nguyên (T14, T15)
+- Lệnh đi qua máy chủ truy cập SG của XM, ping ~204 ms; đây là phần lớn thời gian gửi lệnh.
+- Mỗi lượt gọi worker mất tối thiểu ~15 ms, có vẻ do độ phân giải timer của Python trong Wine. Với M15/H4 thì không đáng kể; kênh đẩy giá vẫn hoãn.
 
-Đo 500 lần mỗi chặng, chỉ đọc, phiên đang mở (`~/moonie-data/reports/20261224T035131Z_demo1_bench.json`):
-
-| Chặng (ms) | p50 | p95 | p99 | max |
-|---|---|---|---|---|
-| Linux → worker `/health` | 15,2 | 16,9 | 28,6 | 29,7 |
-| Linux → worker `/tick/GOLD` (gồm `symbol_info_tick`) | 16,0 | 29,0 | 30,7 | 35,9 |
-| Linux → worker `/symbol/GOLD` | 15,6 | 19,2 | 30,4 | 39,5 |
-| Linux → worker `/snapshot` (orders + positions) | 15,4 | 17,2 | 28,9 | 42,2 |
-| Linux → Gateway `/health/demo1` (gọi worker nhiều lần) | 75,5 | 89,1 | 94,8 | 102,2 |
-
-- Mỗi lượt gọi worker mất ít nhất ~15 ms. Nhiều khả năng đây là độ phân giải timer của Windows Python trong Wine, không phải MT5 (`/health` gần như không làm gì mà cũng mất 15 ms). Với chiến lược M15/H4 thì không đáng kể. Kênh đẩy giá vẫn hoãn (#5).
-- Round-trip gửi lệnh: **UNVERIFIED**.
-
-Tài nguyên, trung bình trong 60 s:
-
-| Cấu hình | CPU | RAM (RSS) |
+| Cấu hình | CPU | RAM |
 |---|---|---|
-| 1 terminal + 1 worker + Gateway | ~5 % một lõi | 545 MiB (+ ~150–200 MiB hạ tầng Wine của prefix) |
-| 2 terminal + 2 worker + Gateway | ~12 % | 978 MiB (+ hạ tầng Wine) ≈ 1,2 GiB |
+| 1 terminal + worker + Gateway (native) | ~5 % | ~0,55 GiB + ~0,2 GiB hạ tầng Wine |
+| 2 terminal + 2 worker + Gateway | ~12 % | ~1,2 GiB |
+| Container T20 (terminal + worker + Xvfb + wineserver) | ~8 % | 371 MiB (container chưa tải lại `bases/`, nên so RAM chưa tương đương) |
 
-Ước tính thô: mỗi tài khoản thêm khoảng 0,4–0,45 GiB. Máy 15 GiB chạy được nhiều terminal; con số chính xác cần đo khi có lệnh và soak.
+T20 so với native, đo cùng lúc, 300 lần mỗi chặng: p50 16,8 ms ở cả hai; p99 31 ms (container) và 30 ms (native). Kill terminal trong container → kết nối lại sau 9,5 s. Kết luận: container **không kém** native ở các số đo này. Theo quyết định #8, việc có dùng container cho execution sẽ quyết ở v0.1.
 
-Cô lập Demo 2 (B11): terminal riêng `C:\MT5\demo2` (copy, bỏ thông tin đăng nhập của Demo 1), worker riêng cổng 18802, tự đăng nhập từ `demo.json#1`. Định danh khớp `XMGlobal-MT5 2`. Gateway reconcile được và `execution_enabled=false`. Hai worker chạy song song không ảnh hưởng nhau (0 lệnh, 0 vị thế ở cả hai tài khoản).
+## 6. Quan sát chưa giải thích hết
 
-## 6. Sai khác so với Demo / profile mục tiêu
+- **Demo 2 tự khởi động lại một lần** (11:59 giờ VN) khi tôi kill process trong cùng prefix Wine. Trong lần đó kịch bản kill nhầm process worker Demo 1, vì mẫu tìm pid khớp cả dòng lệnh worker; lỗi đã sửa.
+  - Worker Demo 2 tự kết nối lại, không có lệnh nào.
+  - Ở lần chạy T10 sạch, Demo 2 giữ nguyên pid.
+  - Đề xuất v0.1: mỗi tài khoản một prefix Wine riêng (B11 ban đầu cũng định như vậy), để lỗi của prefix này không lan sang tài khoản khác.
+- Terminal MT5 build 6416 có MCP server riêng ở `127.0.0.1:22346`. Terminal thứ hai báo `bind error`; không ảnh hưởng Moonie, nhưng cần biết khi chạy nhiều terminal.
+- Log terminal có dòng "outdated server build - must be at least 5830" (server XM build 5660), nhưng vẫn đăng nhập và giao dịch bình thường.
 
-- Demo 100 USD: margin 0.01 lot chiếm ~36 %, nên mỗi lúc chỉ mở được 1 vị thế; profile 1 % chặn gần hết lệnh market.
-- Demo và Live có thể khác nhau về spread, khớp lệnh và lịch phiên. Lịch nghỉ và lễ ở trên là của server Demo.
+## 7. Lỗi tìm ra khi chạy trên broker thật và đã sửa
 
-## 7. Giới hạn của kết luận
+| Lỗi | Hậu quả | Sửa (commit) |
+|---|---|---|
+| Worker gọi `initialize(login=...)` cả khi terminal đã đúng tài khoản | MT5 tự tắt AlgoTrading (terminal bật "tắt algo khi đổi tài khoản"), nên bot không gửi được lệnh | Gắn vào terminal trước, chỉ đăng nhập khi terminal đang ở tài khoản khác (`ba6f8ca`) |
+| Intent `NEW` bị bỏ lại khi Gateway chết trước lúc gửi | Gửi lại cùng key thì kẹt mãi ở "NEW" | Reconcile đóng intent đó thành `BLOCKED GATEWAY_RESTARTED` (`b913b5d`) |
+| `/reconcile` trả 500 khi worker đang kết nối lại | Thông báo khó hiểu (dù tài khoản vẫn khóa, an toàn) | 503 kèm "still locked" (`5bd73be`) |
+| Kiểm tra offset giờ chỉ được gọi trong test | Gateway thật luôn báo `UNMEASURED` | Reconcile đo offset mỗi lần (re)connect (`eab31d3`) |
+| Coverage kiểm tra lưới H4 theo UTC | Báo sai toàn bộ nến H4 | Kiểm tra theo giờ server (`d2d13f2`) |
 
-1. **Vòng đời lệnh broker chưa được chứng minh** (T03–T10, T11b, T15 phần lệnh, T18, T19). Bảo vệ chống gửi trùng, timeout → UNKNOWN và stop mới chỉ đạt ở fixture, trong đó có một luồng HTTP thật Gateway → worker → MT5 giả.
-   - Đang bị chặn bởi: (a) nút AlgoTrading trong terminal `C:\MT5\demo1` của prefix Moonie vẫn tắt (đo lại 2026-12-24 03:5x UTC: `trade_allowed=false`); (b) risk cap §5 A/B/C chưa được chọn (#17).
-2. Soak 72 h (T16), mất mạng / kill terminal thật (T10), container (T20): chưa chạy.
-3. Chưa xử lý trạng thái "thị trường đóng cửa" khác "giá cũ" trong code: hiện cả hai đều ra `QUOTE_STALE`. Như vậy là an toàn (đều chặn), nhưng health chưa phân biệt được. Lịch phiên đo được ở §3 đủ để làm việc này trong v0.1.
-4. Chưa có retention cho log; log worker nhỏ (chỉ INFO, không ghi nội dung request).
-5. Ngưỡng latency chưa được chốt; T14 chỉ ghi số đo.
+## 8. Sai khác so với Demo / profile mục tiêu
 
-## 8. Kết luận kiến trúc
+- Demo 100 USD: margin 0.01 lot chiếm ~36 %. Profile 1 % chặn gần hết lệnh market (`VOLUME_BELOW_MIN`), nên vòng đời lệnh market chạy với profile `poc_lifecycle` (3 USD). Profile này không phải profile giao dịch.
+- 4 lệnh market đã dùng (trần 5): mất tổng 2,32 USD (số dư 97,68 USD), chủ yếu do spread.
+- Demo và Live có thể khác nhau về spread, khớp lệnh và lịch phiên.
 
-- **Wine (staging 12.0~rc3) + Windows Python + MT5 portable**: đạt cho mọi phần chỉ đọc. Chưa đủ bằng chứng cho phần gửi lệnh. Chưa thấy dấu hiệu cần chuyển sang Windows host/VM.
-- **Phương án dự phòng (Windows host/VM)**: chưa thử, nên chưa kết luận.
-- Gate v0.0 → v0.1:
-  - Phần **không phụ thuộc gửi lệnh** có thể bắt đầu với dữ liệu đã thu (đã ghi nhãn): collector, replay (xem `docs/replay_v0_1_proposal.md`).
-  - Phần **phụ thuộc gateway gửi lệnh** chưa được chuyển sang v0.1.
+## 9. Giới hạn của kết luận
 
-## 9. Việc cần để đóng gate v0.0
+1. **T16 soak đang chạy**; chưa được tính PASS. Trong 72 h có ~12 h thị trường mở; phần còn lại là nghỉ Giáng sinh và cuối tuần, nên soak kiểm được cả trạng thái "thị trường đóng".
+2. Chưa thử: mất mạng (T10, cần sudo); `NOT_OWNER` với lệnh Host thật (T18); giữ SL vị thế khi stop và không đụng lệnh Host (T08); quote stale trên broker (T03). Các mục này đều đạt ở fixture.
+3. "Thị trường đóng" và "giá cũ" chưa được phân biệt trong code (cả hai đều chặn). Việc này để cho v0.1.
+4. Ngưỡng latency chưa chốt; chưa có retention cho log.
+5. Worker không tự thử lại nếu lần kết nối đầu tiên khi khởi động thất bại; cần trình giám sát (systemd hoặc container restart) khởi động lại nó.
 
-1. **Host:** bật AlgoTrading trên cửa sổ MT5 mở từ `C:\MT5\demo1` (prefix `~/.wine-moonie-xmdemo`), không phải cửa sổ của `~/.wine`. Sau đó chạy `moonie gateway serve` và `moonie build-confirm demo1`.
-2. **Host:** chọn risk cap A/B/C (đề xuất A: tối đa 3 USD/lệnh, 5 lệnh market, còn lại dùng pending xa giá).
-3. Agent chạy T03–T10, T11b, T15 (phần lệnh), T18, T19 trên Demo 1, rồi T10 và soak T16 sau khi chốt cách chạy headless.
+## 10. Kết luận kiến trúc
 
-## 10. Tái lập
+- **Wine (staging 12.0~rc3) + Windows Python + MT5 portable: đạt** cho kết nối, dữ liệu, vòng đời lệnh, chống gửi trùng, phục hồi sau crash/timeout/kill terminal trên XM Demo. Chờ soak để kết luận về độ ổn định dài hạn.
+- **Container (T20):** không kém native ở latency và kết nối lại.
+- **Phương án dự phòng Windows host/VM:** chưa cần, chưa thử.
+- **Gate v0.0 → v0.1:**
+  - Phần dữ liệu/replay và phần phụ thuộc gateway có thể bắt đầu, với điều kiện soak T16 đạt.
+  - Nếu soak lộ lỗi, các phần phụ thuộc gateway sẽ chờ sửa.
 
-Xem `docs/poc_v0_0_setup.md`. Các lệnh đã dùng:
-```
-moonie worker run demo1 | demo2
-moonie probe demo1 GOLD
-moonie order-check demo1 GOLD --sl-usd 5
-moonie collect demo1 GOLD --tf M15 --from 2022-01-01 --tick-days 3
-moonie collect demo1 GOLD --tf H4 --from 2001-01-01
-moonie replay-check demo1 GOLD --tf M15,H4 --sample-days 40
-moonie gateway serve ; moonie bench demo1 GOLD -n 500 --window-s 60
-```
+## 11. Đang chạy và cách dừng
+
+- Xvfb: container `moonie-xvfb` (`DISPLAY=:99`, socket `/tmp/.X11-unix/X99`).
+- Terminal Demo 1 trên `:99`; worker, Gateway và soak chạy tách khỏi shell, log trong `~/moonie-data/soak/`.
+- Dừng soak: `kill $(cat ~/moonie-data/soak/soak.pid)`.
+- Dừng Gateway/worker: `pkill -f "moonie gateway serve"`; `pkill -f "moonie.mt5_worker --terminal C:.MT5.demo1"`.
+- Dừng Xvfb: `docker rm -f moonie-xvfb`.
+
+## 12. Tái lập
+
+Xem `docs/poc_v0_0_setup.md`.

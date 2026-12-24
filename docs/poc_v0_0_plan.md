@@ -249,10 +249,16 @@ Ngưỡng ban đầu (PROPOSED, chốt sau benchmark đầu tiên và trước v
   - Collector Parquet + coverage (T12): M15 100 000 nến, H4 24 142 nến (H4 thật từ 2013-05-09; trước đó là nến ngày), tick 4 ngày.
   - T13 replay: 0 sai lệch. T14 đọc: worker p50 15 ms, Gateway p50 75 ms. T15: 2 terminal + 2 worker + Gateway ≈ 1,2 GiB.
   - Demo 2 chỉ đọc trong `C:\MT5\demo2`, cùng prefix Moonie.
-- Chưa làm: T11b và vòng đời lệnh (chờ AlgoTrading trong terminal Moonie + risk cap §5), T10, T16, T20.
+- Chưa làm (lúc đó): T11b và vòng đời lệnh (chờ AlgoTrading trong terminal Moonie + risk cap §5), T10, T16, T20.
+
+### 7.2b Bước 4–6 (2026-12-24)
+- Host chọn risk cap A (#17) và bật AlgoTrading; agent chạy `scripts/demo_lifecycle.py` (18/18 PASS lần cuối) và `scripts/demo_t10.py` trên Demo 1. T03–T11b, T15, T18, T19 có bằng chứng Demo; chi tiết trong `docs/poc_v0_0_report.md` §1.
+- 5 lỗi tìm ra khi chạy trên broker thật, đã sửa (report §7).
+- T20 đo trong container (`docker/t20/`): không kém native.
+- T16 soak 72 h đang chạy từ 2026-12-24 05:25 UTC trên Xvfb (Xvfb chạy trong container vì máy chưa cài gói `xvfb`).
 
 ### 7.3 Đầu ra (2026-12-24)
-- `docs/poc_v0_0_report.md`: kết quả từng test, PASS/UNVERIFIED, bằng chứng. Gate v0.0 **chưa đóng**: vòng đời lệnh broker chưa có bằng chứng.
+- `docs/poc_v0_0_report.md`: kết quả từng test và bằng chứng. Gate v0.0 chờ soak T16 (kết thúc 2026-12-27 05:25 UTC).
 - `docs/replay_v0_1_proposal.md` (`PROPOSED`).
 - `docs/symbol_mapping.json` có thêm lịch phiên và coverage.
 
@@ -294,6 +300,6 @@ Mỗi khi Host quyết một việc, agent cập nhật dòng tương ứng. Kh�
 | 22 | Bản Wine | Giữ winehq-staging 12.0~rc3; ghi rõ trong báo cáo | 2026-12-24 | §0, §3 |
 
 ### 9.2 Còn cần Host
-1. Cài `xvfb` (cần sudo) cho T10, T16 (#15).
-2. AlgoTrading trong terminal `C:\MT5\demo1` của prefix Moonie (đo 2026-12-24: `Enabled=0`).
+1. Đọc kết quả soak T16 sau 2026-12-27 05:25 UTC và duyệt đóng gate v0.0.
+2. (Tùy chọn) Bỏ chọn "Disable algorithmic trading when the account has been changed" trong terminal Demo 1; worker đã tránh đăng nhập lại, nhưng tùy chọn này vẫn có thể tắt AlgoTrading nếu terminal phải đăng nhập lại.
 3. Host tự nhập thông tin XM Demo vào file secret. Agent không nhận mật khẩu qua chat.

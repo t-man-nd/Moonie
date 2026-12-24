@@ -69,5 +69,26 @@ moonie bench demo1 GOLD -n 500    # T14/T15, cần worker (và Gateway nếu đo
 - `configs/accounts.yaml`: thêm `wine_prefix: ~/.wine-moonie-xmdemo` cho `demo2`. `execution_enabled: false`.
 - `moonie worker run demo2` → cổng 18802, tự đăng nhập `demo.json#1`, server `XMGlobal-MT5 2`.
 
+## Test lệnh trên Demo 1 (2026-12-24)
+- Điều kiện: worker Demo 1 chạy, AlgoTrading bật trên terminal `C:\MT5\demo1`, risk cap A (`poc_lifecycle` trong `configs/accounts.yaml`).
+- `.venv/bin/python scripts/demo_lifecycle.py`: tự bật/tắt Gateway với các cấu hình tạm (spread 5 points, timeout 50 ms) trong `$MOONIE_SCRATCH/moonie-lifecycle/`. Pending đặt cách giá 150 USD; 2 lệnh market 0.01, SL 2 USD, đóng ngay.
+- `... scripts/demo_lifecycle.py --only-t06`: Gateway thoát ngay sau khi gửi (`MOONIE_FAULT_CRASH_AFTER_SEND=1`, chỉ dùng cho test).
+- `.venv/bin/python scripts/demo_t10.py`: kill -9 terminal Demo 1, đo thời gian kết nối lại.
+- Lưu ý: tìm pid terminal bằng `^C:\MT5\demo1\terminal64\.exe /portable`. Dòng lệnh của worker cũng chứa đường dẫn terminal, nên mẫu không có `^` sẽ kill nhầm worker.
+- AlgoTrading: terminal XM bật tùy chọn "Disable algorithmic trading when the account has been changed". Worker gắn vào terminal trước và chỉ đăng nhập khi terminal ở tài khoản khác, nên không tự tắt nút.
+
+## Xvfb và soak T16 (2026-12-24)
+- Máy chưa có gói `xvfb` (cài cần sudo). Xvfb chạy trong container, dùng chung socket X:
+  `docker run -d --name moonie-xvfb --restart unless-stopped --user 1000:1000 -v /tmp/.X11-unix:/tmp/.X11-unix --entrypoint /bin/bash moonie-t20:wine12rc3 -c 'rm -f /tmp/.X99-lock /tmp/.X11-unix/X99; exec Xvfb :99 -screen 0 1280x800x24 -nolisten tcp'`
+- Worker trên màn hình ảo: `DISPLAY=:99 setsid nohup .venv/bin/moonie worker run demo1 > ~/moonie-data/soak/worker.out 2>&1 &`
+- Gateway: `setsid nohup .venv/bin/moonie gateway serve > ~/moonie-data/soak/gateway.out 2>&1 &`
+- Soak: `setsid nohup .venv/bin/python scripts/soak.py --hours 72 > ~/moonie-data/soak/soak.out 2>&1 &` → `~/moonie-data/soak/<start>.jsonl` và `<start>_summary.json`.
+- Dừng: xem `docs/poc_v0_0_report.md` §11.
+
+## Container T20
+- `docker build -t moonie-t20:wine12rc3 docker/t20` (~4 GB, Wine bản giống máy thật).
+- Chạy với một **bản sao** prefix (chỉ terminal Demo 1). Mount chỉ đọc: `src/`, `accounts/demo.json`, token; không mount `live.json`. Ví dụ lệnh trong `docs/poc_v0_0_report.md` §5 / lịch sử commit `767f496`.
+
 ## Chưa làm
-- Host bật AlgoTrading trong cửa sổ terminal mở từ `C:\MT5\demo1` (prefix Moonie), rồi `moonie gateway serve` + `moonie build-confirm demo1`.
+- Đọc kết quả soak T16 (2026-12-27).
+- Mỗi tài khoản một prefix Wine riêng (đề xuất v0.1, xem report §6).
