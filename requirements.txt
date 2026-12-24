@@ -2,12 +2,12 @@
 #
 # Trạng thái: PROPOSED (xem AGENTS.md). Nguồn: docs/raw_idea.txt, docs/idea_v2.txt mục 12.
 # - Dùng khoảng phiên bản tương thích, CHƯA pin cứng: idea_v2 yêu cầu "pin version sau POC".
-#   Sau POC v0.0, đóng băng bản đã kiểm chứng vào lock file (vd. `pip freeze > requirements.lock`).
-# - Môi trường đích: Ubuntu 22.04, Python 3.10 (python3 mặc định của 22.04), chỉ CPU.
+#   Bản đã cài và import thử được đóng băng trong `requirements.lock` (2026-12-24).
+# - Môi trường đích: Ubuntu 22.04, Python 3.12 cài bằng `uv` (không dùng 3.10 hệ thống, đã EOL), chỉ CPU.
 # - Gói MetaTrader5 chỉ có wheel Windows: nó chạy trong process gateway (Windows Python dưới Wine
 #   hoặc Windows host/VM), không chạy trên Python Linux. Xem mục "Gateway" bên dưới.
 #
-# Cài đặt: python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+# Cài đặt: uv venv --python 3.12 .venv && uv pip sync --python .venv/bin/python requirements.lock
 
 # PyTorch bản CPU (máy đích không có GPU rời). Thiếu dòng này pip sẽ kéo bản CUDA (vài GB).
 # Pretrain DL trên Colab/Kaggle dùng torch có sẵn ở đó, không cài từ file này.
