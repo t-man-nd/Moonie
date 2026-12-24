@@ -1,5 +1,8 @@
 accounts/
 .env
+*.env
+configs/accounts.yaml
+moonie-data/
 *.secret
 __pycache__/
 *.pyc
