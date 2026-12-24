@@ -87,7 +87,8 @@ moonie bench demo1 GOLD -n 500    # T14/T15, cần worker (và Gateway nếu đo
 
 ## Container T20
 - `docker build -t moonie-t20:wine12rc3 docker/t20` (~4 GB, Wine bản giống máy thật).
-- Chạy với một **bản sao** prefix (chỉ terminal Demo 1). Mount chỉ đọc: `src/`, `accounts/demo.json`, token; không mount `live.json`. Ví dụ lệnh trong `docs/poc_v0_0_report.md` §5 / lịch sử commit `767f496`.
+- Chạy với một **bản sao** prefix (chỉ terminal Demo 1). Mount chỉ đọc: `src/`, `accounts/demo.json`, token; không mount `live.json`. Lệnh đã dùng (`$D` = thư mục chứa bản sao prefix):
+  `docker run -d --name moonie-t20 --network host --user 1000:1000 -e EXPECTED_LOGIN=<login Demo 1> -e EXPECTED_SERVER="XMGlobal-MT5 6" -e PORT=18803 -v $D/prefix:/wine -v $PWD/src:/moonie/src:ro -v $PWD/accounts/demo.json:/moonie/accounts/demo.json:ro -v ~/.config/moonie/gateway.token:/run/token:ro -v $D/logs:/logs moonie-t20:wine12rc3`
 
 ## Chưa làm
 - Đọc kết quả soak T16 (2026-12-27).
