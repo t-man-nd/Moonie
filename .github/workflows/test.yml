@@ -1,0 +1,40 @@
+# C3 (docs/proposal/miledas_comparison.md): lint, types and unit tests on every push/PR.
+# Unit tests only: no MT5, no Wine, no secrets. Versions come from requirements.lock.
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies (pinned by requirements.lock)
+        run: |
+          grep -vE '^(#|--)' requirements.lock > "$RUNNER_TEMP/constraints.txt"
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python -c "$RUNNER_TEMP/constraints.txt" \
+            pydantic PyYAML fastapi httpx pytest ruff mypy types-PyYAML
+          uv pip install --python .venv/bin/python -e . --no-deps
+
+      - name: Ruff
+        run: |
+          .venv/bin/ruff check src tests
+          .venv/bin/ruff format --check src tests
+
+      - name: Mypy
+        run: .venv/bin/mypy
+
+      - name: Pytest
+        run: .venv/bin/pytest
