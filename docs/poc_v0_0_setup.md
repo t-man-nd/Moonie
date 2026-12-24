@@ -55,10 +55,19 @@ moonie worker run demo1           # chạy foreground; log: ~/moonie-data/logs/w
 moonie worker command demo1       # chỉ in lệnh wine sẽ chạy
 moonie probe demo1 GOLD           # T11 chỉ đọc; lưu ~/moonie-data/snapshots/symbol_info/
 moonie gateway serve              # reconcile rồi nghe 127.0.0.1:18800
+moonie order-check demo1 GOLD     # order_check mẫu, không gửi lệnh
+moonie collect demo1 GOLD --tf M15 --from 2022-01-01 --tick-days 3   # Parquet + coverage
+moonie replay-check demo1 GOLD    # T13: kho Parquet so với broker; exit 3 nếu lệch
+moonie bench demo1 GOLD -n 500    # T14/T15, cần worker (và Gateway nếu đo chặng Gateway)
 ```
+- Báo cáo JSON: `~/moonie-data/reports/`; dữ liệu: `~/moonie-data/raw/`. Tick dừng thu khi vượt `--tick-quota-gb` (mặc định 5).
 - `configs/accounts.yaml` (gitignore, quyền 600) sinh từ `accounts/demo.json`: chỉ login/server, không có mật khẩu.
 - Dừng: Ctrl+C worker/Gateway. Terminal MT5 vẫn chạy; tắt bằng GUI hoặc `WINEPREFIX=~/.wine-moonie-xmdemo wineserver -k` (tắt mọi thứ trong prefix đó).
 
+## Demo 2 (chỉ đọc, 2026-12-24)
+- Copy `C:\MT5\demo1` → `C:\MT5\demo2` trong cùng prefix `~/.wine-moonie-xmdemo`, bỏ `bases/`, `logs/`, `MQL5/Logs/`, `Tester/`, `Config/accounts.dat`, `Config/common.ini`, `Config/terminal.ini` (thông tin đăng nhập của Demo 1).
+- `configs/accounts.yaml`: thêm `wine_prefix: ~/.wine-moonie-xmdemo` cho `demo2`. `execution_enabled: false`.
+- `moonie worker run demo2` → cổng 18802, tự đăng nhập `demo.json#1`, server `XMGlobal-MT5 2`.
+
 ## Chưa làm
-- Host bật AlgoTrading trong terminal `C:\\MT5\\demo1`, rồi `moonie gateway serve` + `moonie build-confirm demo1`.
-- Prefix + terminal riêng cho Demo 2 (B11).
+- Host bật AlgoTrading trong cửa sổ terminal mở từ `C:\MT5\demo1` (prefix Moonie), rồi `moonie gateway serve` + `moonie build-confirm demo1`.

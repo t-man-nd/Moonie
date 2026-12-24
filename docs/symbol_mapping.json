@@ -27,7 +27,32 @@
         "filling": "IOC only (filling_mode=2)",
         "spread_float": true
       },
-      "other_gold_like_symbols_seen": ["GOLD24-7", "XAUEUR", "XAUCNH", "XAUJPY"]
+      "other_gold_like_symbols_seen": [
+        "GOLD24-7",
+        "XAUEUR",
+        "XAUCNH",
+        "XAUJPY"
+      ],
+      "order_check_sample": {
+        "measured_at_utc": "2026-12-24T03:46:40Z",
+        "market_buy_0_01_margin_usd": 36.33,
+        "buy_limit_far_margin_usd": 0.0,
+        "retcode": 0
+      },
+      "sessions_server_time": {
+        "derived_from": "100000 M15 bars 2022-09-29..2026-12-24 + ticks 2026-12-21..24",
+        "trading": "Mon 01:00 - Fri 23:59",
+        "daily_break": "00:00-01:00 (779 days; 63 days 23:00-00:00)",
+        "holidays_seen": [
+          "Good Friday (closed ~73h)",
+          "Dec 24 and Dec 31 close ~17:45 UTC, reopen 06:00 UTC on Dec 26 / Jan 2"
+        ]
+      },
+      "history_coverage": {
+        "M15": "2022-09-29 onward, rolling window of 100000 bars (terminal Max bars)",
+        "H4": "true H4 from 2013-05-09; 2001-06-03..2013-05-08 is one bar per day",
+        "ticks": "about 290000 per trading day"
+      }
     }
   ]
 }

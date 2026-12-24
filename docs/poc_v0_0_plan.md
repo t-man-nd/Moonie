@@ -158,7 +158,7 @@ Phiên bản thực tế ghi vào `docs/poc_v0_0_setup.md`. Không pin số phi�
 | Lỗ 0.01 lot khi SL cách 1 / 5 / 10 USD | 1 / 5 / 10 USD (= 1 / 5 / 10 % tài khoản) |
 | Spread lúc đo | 51 points (0.51 USD), thả nổi |
 | Khớp lệnh | Market execution, chỉ IOC; stops/freeze level 0 |
-| `order_check` lệnh mẫu | `TBD/POC`: chạy sau khi Host bật AlgoTrading |
+| `order_check` lệnh mẫu (03:46 UTC) | BUY market 0.01, SL 5 USD: retcode 0, margin 36.33, margin level 275 %; BUY LIMIT xa giá: retcode 0, margin 0; 0.02 lot → worker chặn `LOT_ABOVE_CAP`. Chạy được khi AlgoTrading tắt (chỉ kiểm tra, không gửi) |
 
 Hệ quả: với profile 1 %, ngân sách rủi ro mỗi lệnh là 1 USD → SL phải ≤ 1 USD giá vàng (≈ 2 lần spread). Gần như mọi lệnh GOLD market sẽ bị chặn `VOLUME_BELOW_MIN`.
 
@@ -244,7 +244,17 @@ Ngưỡng ban đầu (PROPOSED, chốt sau benchmark đầu tiên và trước v
   - Khoảng không có dữ liệu vẫn trả về 1 nến nằm **ngoài** khoảng hỏi → collector phải lọc lại theo thời gian.
   - H4: 24 143 nến từ 2001-06-03.
   - Tick: ~15 000/giờ, ~290 000/ngày, 1,49 triệu/tuần; truy vấn 7 ngày mất 19,6 s.
-- Chưa làm: collector ghi Parquet + báo cáo coverage đầy đủ, T11b và vòng đời lệnh (chờ AlgoTrading + risk cap §5), Demo 2.
+- Đã làm thêm (2026-12-24, chi tiết và đường dẫn bằng chứng trong `docs/poc_v0_0_report.md`):
+  - `order_check` mẫu (§5), lịch phiên GOLD (nghỉ 00:00–01:00 giờ server mỗi ngày).
+  - Collector Parquet + coverage (T12): M15 100 000 nến, H4 24 142 nến (H4 thật từ 2013-05-09; trước đó là nến ngày), tick 4 ngày.
+  - T13 replay: 0 sai lệch. T14 đọc: worker p50 15 ms, Gateway p50 75 ms. T15: 2 terminal + 2 worker + Gateway ≈ 1,2 GiB.
+  - Demo 2 chỉ đọc trong `C:\MT5\demo2`, cùng prefix Moonie.
+- Chưa làm: T11b và vòng đời lệnh (chờ AlgoTrading trong terminal Moonie + risk cap §5), T10, T16, T20.
+
+### 7.3 Đầu ra (2026-12-24)
+- `docs/poc_v0_0_report.md`: kết quả từng test, PASS/UNVERIFIED, bằng chứng. Gate v0.0 **chưa đóng**: vòng đời lệnh broker chưa có bằng chứng.
+- `docs/replay_v0_1_proposal.md` (`PROPOSED`).
+- `docs/symbol_mapping.json` có thêm lịch phiên và coverage.
 
 ## 8. Sai khác so với thiết kế
 - Gateway tách thành 2 process (Linux service + Wine worker). Vẫn là một thành phần "gateway" về quyền hạn; không thay đổi quyền.
