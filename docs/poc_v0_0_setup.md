@@ -36,6 +36,29 @@ uv pip install --python .venv/bin/python -e . --no-deps
 - Lệnh chạy được ngay: `moonie config check configs/accounts.example.yaml`, `moonie time`, `moonie token init`.
 - Các lệnh gọi Gateway (`health`, `submit`, …) cần Gateway chạy cùng worker thật: bước 3.
 
+## Thay đổi môi trường phát hiện ngày 2026-12-24
+- Wine hiện là **winehq-staging 12.0~rc3** (`wine-12.0-rc3 (Staging)`, gói `winehq-staging`), không còn winehq-stable 11.0. Host quyết **giữ bản này** (2026-12-24). Mọi kết quả POC từ đây đo trên bản RC; nếu gặp lỗi Wine thì thử lại trên stable.
+- Lần đầu chạy Wine mới, prefix `~/.wine-moonie-xmdemo` được Wine tự cập nhật; Windows Python 3.12.10 + `MetaTrader5` 5.0.6231 vẫn import được.
+- Host đã cài XM MT5 vào prefix mặc định `~/.wine` (09:35, đăng nhập Demo 1). Prefix `~/.mt5` cũng có. **Moonie không dùng hai prefix này.**
+
+## MT5 terminal cho Moonie (2026-12-24)
+- Host chọn: copy terminal sang prefix Moonie, chạy portable. Nguồn `~/.wine/drive_c/Program Files/XM Global MT5/`, đích `C:\MT5\demo1` trong `~/.wine-moonie-xmdemo`.
+  - Bỏ qua khi copy: `Bases/` (793 MB cache, terminal tự tải lại), `logs/`, `MQL5/Logs/`, `uninstall.exe`, `Config/accounts.dat` (đăng nhập đã lưu; worker tự đăng nhập).
+- Build: **6416**. Worker gọi `initialize(path=C:\MT5\demo1\terminal64.exe, portable=True, ...)`: thành công, login/server khớp `accounts/demo.json#0`, server `XMGlobal-MT5 6`, Demo, 1:100, USD, số dư 100 USD.
+- `trade_allowed=False`: nút AlgoTrading trong terminal này **đang tắt** → worker chỉ đọc.
+- Lưu ý khi chạy bằng script: terminal kế thừa stdout của tiến trình mở nó; không pipe output của `wine` qua `tail`/`grep` (sẽ treo). Ghi ra file.
+
+## Chạy worker và Gateway
+```
+moonie token init                 # một lần; ~/.config/moonie/gateway.token (600)
+moonie worker run demo1           # chạy foreground; log: ~/moonie-data/logs/worker-demo1.log
+moonie worker command demo1       # chỉ in lệnh wine sẽ chạy
+moonie probe demo1 GOLD           # T11 chỉ đọc; lưu ~/moonie-data/snapshots/symbol_info/
+moonie gateway serve              # reconcile rồi nghe 127.0.0.1:18800
+```
+- `configs/accounts.yaml` (gitignore, quyền 600) sinh từ `accounts/demo.json`: chỉ login/server, không có mật khẩu.
+- Dừng: Ctrl+C worker/Gateway. Terminal MT5 vẫn chạy; tắt bằng GUI hoặc `WINEPREFIX=~/.wine-moonie-xmdemo wineserver -k` (tắt mọi thứ trong prefix đó).
+
 ## Chưa làm
-- MT5 terminal của XM trong prefix trên (cần GUI + đăng nhập Demo); ghi build từ `terminal_info()`.
-- `mt5.initialize()` + `account_info()` từ Windows Python.
+- Host bật AlgoTrading trong terminal `C:\\MT5\\demo1`, rồi `moonie gateway serve` + `moonie build-confirm demo1`.
+- Prefix + terminal riêng cho Demo 2 (B11).

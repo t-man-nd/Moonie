@@ -14,7 +14,7 @@ Tham chiếu: `docs/v0.0.txt` (brief), `docs/idea_v2.txt`, `docs/AGENTS.md` (quy
 | Python hệ thống | 3.10.12, không dùng (EOL 10/2026) | |
 | Python dự án | 3.12.16 qua `uv` 0.13.14 trong `.venv`; toàn bộ `requirements.txt` đã cài và import thử | `requirements.lock` (2026-12-24) |
 | Docker | 29.10.2 | v0.0 chỉ dùng cho đo thử T20, xem §2.4 |
-| Wine / MT5 | Wine 11.0 + Windows Python 3.12.10 + `MetaTrader5` 5.0.6231 đã cài; MT5 terminal chưa cài | xem `poc_v0_0_setup.md` |
+| Wine / MT5 | winehq-staging 12.0~rc3 + Windows Python 3.12.10 + `MetaTrader5` 5.0.6231; terminal XM build 6416 portable tại `C:\MT5\demo1` | xem `poc_v0_0_setup.md` |
 
 ## 1. Mục tiêu POC
 
@@ -121,9 +121,9 @@ Mọi lệnh ghi đều kèm `account_ref`, `mode` và `idempotency_key`.
 |---|---|---|
 | Python Linux | **Đã cài** 3.12.16 qua `uv` vào `.venv` | `requirements.lock` |
 | Gói Linux | **Đã cài** toàn bộ `requirements.txt`, import thử đạt (2026-12-24) | `requirements.lock` |
-| Wine | **Đã cài** Wine 11.0 | ghi `wine --version` |
+| Wine | **Đã cài**; hiện là winehq-staging 12.0~rc3 (Host giữ, 2026-12-24) | ghi `wine --version` |
 | Windows Python trong Wine | **Đã cài** 3.12.10 amd64 + `MetaTrader5` 5.0.6231 | ghi `pip freeze` của prefix |
-| MT5 terminal | Chưa cài. Bản cài từ XM, **chế độ portable**, mỗi tài khoản một prefix + thư mục riêng. Host bật nút AlgoTrading một lần | ghi build từ `terminal_info()` |
+| MT5 terminal | **Đã có** build 6416, portable tại `C:\MT5\demo1` trong `~/.wine-moonie-xmdemo`. AlgoTrading: **chưa bật** | ghi build từ `terminal_info()` |
 | Chạy không màn hình | `TBD`: cần quyết trước soak test T16 và T10 (Xvfb native hoặc image Docker nếu T20 đạt) | |
 
 Phiên bản thực tế ghi vào `docs/poc_v0_0_setup.md`. Không pin số phiên bản chưa được cài thử.
@@ -148,14 +148,21 @@ Phiên bản thực tế ghi vào `docs/poc_v0_0_setup.md`. Không pin số phi�
 
 **Bước đo margin (chỉ đọc, trong T11), làm trước khi Host chọn:** `symbol_info` GOLD, `order_calc_margin` cho 0.01 lot mua/bán, `order_calc_profit` cho vài khoảng SL, `order_check` cho một lệnh mẫu. Ghi số thật vào bảng dưới.
 
+Đo trên XM Demo 1 ngày 2026-12-24 03:02 UTC (`moonie probe demo1 GOLD`, build 6416; file `~/moonie-data/snapshots/symbol_info/20261224T030240Z_demo1_GOLD.json`):
+
 | Số đo | Giá trị |
 |---|---|
-| Contract size, min lot, lot step | `TBD/POC` |
-| Margin 0.01 lot mua / bán | `TBD/POC` |
-| Profit/loss 0.01 lot với SL 1 / 5 / 10 USD | `TBD/POC` |
-| `order_check` lệnh mẫu | `TBD/POC` |
+| Số dư Demo 1 | 100 USD, leverage 1:100 |
+| Contract size, min lot, lot step | 100 oz; 0.01; **0.001** (max 50) |
+| Margin 0.01 lot mua / bán (giá ≈ 3633) | 36.34 / 36.33 USD (≈ 36 % tài khoản) |
+| Lỗ 0.01 lot khi SL cách 1 / 5 / 10 USD | 1 / 5 / 10 USD (= 1 / 5 / 10 % tài khoản) |
+| Spread lúc đo | 51 points (0.51 USD), thả nổi |
+| Khớp lệnh | Market execution, chỉ IOC; stops/freeze level 0 |
+| `order_check` lệnh mẫu | `TBD/POC`: chạy sau khi Host bật AlgoTrading |
 
-Ước tính, chưa xác minh:
+Hệ quả: với profile 1 %, ngân sách rủi ro mỗi lệnh là 1 USD → SL phải ≤ 1 USD giá vàng (≈ 2 lần spread). Gần như mọi lệnh GOLD market sẽ bị chặn `VOLUME_BELOW_MIN`.
+
+Ước tính trước khi đo (giữ để đối chiếu):
 - Lot 0.01 với SL cách 5 USD → rủi ro ≈ 5 USD, tức **5% của tài khoản 100 USD**, vượt xa 0.5% hoặc 1%. Với 1% (1 USD), SL chỉ được cách khoảng 1 USD giá vàng, không hợp lý với M15.
 - Margin 0.01 lot (giả định giá 4.000, leverage 1:100) ≈ 40 USD, tức 40% tài khoản → chỉ đủ khoảng 1 vị thế mỗi lúc.
 
@@ -228,6 +235,17 @@ Ngưỡng ban đầu (PROPOSED, chốt sau benchmark đầu tiên và trước v
   - Lệnh sửa làm tăng rủi ro phải qua lại kiểm tra rủi ro mỗi lệnh và rủi ro mở.
 - Còn `TBD` cho bước 3: phân biệt "thị trường đóng cửa" với "giá cũ" (cần lịch phiên từ T11); client HTTP tới worker; worker thật.
 
+### 7.2 Tiến độ bước 3 (2026-12-24)
+- Đã có: `mt5_worker` (Windows Python, một luồng MT5, hàng đợi ưu tiên ghi, tự đăng nhập, kiểm tra định danh khi khởi động), client `http_worker`, lệnh `moonie worker run`, `moonie gateway serve`, `moonie probe`. 13 test worker với `MetaTrader5` giả, gồm luồng HTTP thật Gateway → worker.
+- **T01 (Demo, đo thật): PASS.** Worker trỏ vào terminal Demo 1 nhưng cấu hình login sai → từ chối khởi động `ACCOUNT_MISMATCH` sau 0.6 s, không mở cổng HTTP.
+- **T11 (Demo, đo thật):** symbol `GOLD`, snapshot hợp đồng, margin, lỗ theo SL (§5), offset giờ đo được +2 h = công thức NY+7 (B1). `docs/symbol_mapping.json` đã ghi. Còn thiếu: lịch phiên, `order_check` mẫu.
+- **T12 (Demo, đo thật, chỉ đọc):**
+  - M15: ~100 000 nến, sớm nhất 2022-09-29 (khớp giới hạn "Max bars" 100 000 của terminal: `TBD/POC` có phải giới hạn của XM không). Truy vấn 1 năm (~23 500 nến) chạy tốt; ~70 000 nến → `Invalid params` → collector phải chia nhỏ.
+  - Khoảng không có dữ liệu vẫn trả về 1 nến nằm **ngoài** khoảng hỏi → collector phải lọc lại theo thời gian.
+  - H4: 24 143 nến từ 2001-06-03.
+  - Tick: ~15 000/giờ, ~290 000/ngày, 1,49 triệu/tuần; truy vấn 7 ngày mất 19,6 s.
+- Chưa làm: collector ghi Parquet + báo cáo coverage đầy đủ, T11b và vòng đời lệnh (chờ AlgoTrading + risk cap §5), Demo 2.
+
 ## 8. Sai khác so với thiết kế
 - Gateway tách thành 2 process (Linux service + Wine worker). Vẫn là một thành phần "gateway" về quyền hạn; không thay đổi quyền.
 - Docker cho execution hoãn tới v0.1, tùy kết quả T20.
@@ -262,6 +280,8 @@ Mỗi khi Host quyết một việc, agent cập nhật dòng tương ứng. Kh�
 | 18 | Bộ đếm risk theo profile | Profile Demo 1%: lỗ ngày 3%, tuần 6%, rủi ro mở 3%, tối đa 3 vị thế | 2026-12-24 | §2.3, T04 |
 | 19 | Trần lot | 0.01 cho Demo trong v0.0; kiểm tra ở Gateway và worker | 2026-12-24 | §2.3, §2.5, §4, T04 |
 | 20 | CI | GitHub Actions: ruff + mypy + pytest | 2026-12-24 | §7 |
+| 21 | Terminal cho Moonie | Copy terminal XM từ `~/.wine` sang `~/.wine-moonie-xmdemo` `C:\MT5\demo1`, portable; nếu không chạy thì dùng `~/.wine` | 2026-12-24 | §3 |
+| 22 | Bản Wine | Giữ winehq-staging 12.0~rc3; ghi rõ trong báo cáo | 2026-12-24 | §0, §3 |
 
 ### 9.2 Còn cần Host
 1. Risk cap A/B/C sau bước đo margin (#17).
