@@ -25,7 +25,7 @@ jobs:
           grep -vE '^(#|--)' requirements.lock > "$RUNNER_TEMP/constraints.txt"
           uv venv --python 3.12 .venv
           uv pip install --python .venv/bin/python -c "$RUNNER_TEMP/constraints.txt" \
-            pydantic PyYAML fastapi httpx pytest ruff mypy types-PyYAML
+            pydantic PyYAML fastapi uvicorn httpx pyarrow psutil pytest ruff mypy types-PyYAML
           uv pip install --python .venv/bin/python -e . --no-deps
 
       - name: Ruff
