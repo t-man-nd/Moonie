@@ -17,6 +17,7 @@ Gateway commands call the Gateway over HTTP with the token:
     moonie cancel|close demo1 KEY TICKET
     moonie reconcile demo1
     moonie stop demo1 on|off
+    moonie session-end demo1         stop on, cancel/close bot orders, check flat (exit 3 if not)
     moonie build-confirm demo1
     moonie resolve demo1 INTENT_ID
 """
@@ -104,7 +105,7 @@ def _parser() -> argparse.ArgumentParser:
     bench.add_argument("--window-s", type=float, default=60.0)
     bench.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
 
-    for name in ("health", "reconcile", "build-confirm"):
+    for name in ("health", "reconcile", "build-confirm", "session-end"):
         sub.add_parser(name).add_argument("account_ref")
 
     submit = sub.add_parser("submit", help="open an order (Demo 1 only)")
@@ -241,6 +242,8 @@ def _remote(args: argparse.Namespace, client: httpx.Client) -> httpx.Response:
             return client.post(f"/reconcile/{ref}")
         case "build-confirm":
             return client.post(f"/build/{ref}/confirm")
+        case "session-end":
+            return client.post(f"/session-end/{ref}")
         case "stop":
             return client.post(f"/stop/{ref}", json={"on": args.state == "on"})
         case "resolve":
@@ -285,7 +288,9 @@ def main(argv: list[str] | None = None, client: httpx.Client | None = None) -> i
     if response.status_code >= 400:
         return 1
     body = response.json()
-    blocked = isinstance(body, dict) and body.get("state") in ("BLOCKED", "REJECTED", "UNKNOWN")
+    blocked = isinstance(body, dict) and (
+        body.get("state") in ("BLOCKED", "REJECTED", "UNKNOWN") or body.get("flat") is False
+    )
     return 3 if blocked else 0
 
 

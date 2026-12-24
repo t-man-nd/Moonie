@@ -57,6 +57,7 @@ class Reason(StrEnum):
     MAX_POSITIONS = "MAX_POSITIONS"
     MARKET_OPEN_LIMIT = "MARKET_OPEN_LIMIT"
     GATEWAY_RESTARTED = "GATEWAY_RESTARTED"  # NEW intent left by a crash: never sent
+    SESSION_NOT_FLAT = "SESSION_NOT_FLAT"  # session end left a bot order, position or UNKNOWN
 
     # Quote check in the worker (B5)
     QUOTE_STALE = "QUOTE_STALE"

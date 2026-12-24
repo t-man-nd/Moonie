@@ -147,6 +147,21 @@ class ReconcileReport:
     unlocked: bool = False
 
 
+@dataclass
+class SessionEndReport:
+    """End of a trading session: the bot must be flat (Host 2026-12-24:
+    trade 19:00-23:00 Vietnam time, no position held overnight)."""
+
+    account_ref: str
+    flat: bool = False
+    reason: str | None = None
+    cancels: list[CommandResult] = field(default_factory=list)
+    closes: list[CommandResult] = field(default_factory=list)
+    remaining_orders: list[int] = field(default_factory=list)
+    remaining_positions: list[int] = field(default_factory=list)
+    unknown_intents: list[str] = field(default_factory=list)
+
+
 @dataclass(frozen=True)
 class _Prepared:
     request: OrderRequest
@@ -235,6 +250,61 @@ class Gateway:
             return []
         with self._locks[account_ref]:
             return self._cancel_bot_pendings(account_ref)
+
+    def session_end(self, account_ref: str) -> SessionEndReport:
+        """Stop on, cancel bot pendings, close bot positions, then check flat.
+
+        Stop stays on, so the next session starts blocked until the Host or
+        the runner turns it off after a clean reconcile. Host orders (magic
+        not ours or no bot intent) are never touched.
+        """
+        account = self._account(account_ref)
+        report = SessionEndReport(account_ref)
+        reason = self._account_write_reason(account)
+        if reason is not None:
+            report.reason = reason
+            self._log_session_end(report)
+            return report
+        self._store.set_stop(account_ref, True, self._now())
+        worker = self._worker(account_ref)
+        with self._locks[account_ref]:
+            try:
+                if account_ref in self._startup_locked:
+                    self._reconcile_locked(account, worker)
+                report.cancels = self._cancel_bot_pendings(account_ref)
+                snapshot = worker.snapshot()
+                for bot in self._store.active_bot_tickets(account_ref):
+                    if _find_position(snapshot, bot.ticket) is not None:
+                        key = f"session-close:{new_ulid(self._now())}:{bot.ticket}"
+                        cmd = TicketCommand(account_ref, key, bot.ticket, Action.CLOSE)
+                        report.closes.append(self._run_locked(cmd))
+                self._reconcile_locked(account, worker)
+                snapshot = worker.snapshot()
+            except WorkerError:
+                report.reason = Reason.DISCONNECTED
+                self._log_session_end(report)
+                return report
+        report.remaining_orders = [o.ticket for o in snapshot.orders if o.magic == account.magic]
+        report.remaining_positions = [
+            p.ticket for p in snapshot.positions if p.magic == account.magic
+        ]
+        report.unknown_intents = [
+            i.intent_id
+            for i in self._store.intents_in_states(
+                account_ref, [IntentState.UNKNOWN, IntentState.SUBMITTING]
+            )
+        ]
+        report.flat = not (
+            report.remaining_orders or report.remaining_positions or report.unknown_intents
+        )
+        if not report.flat:
+            report.reason = Reason.SESSION_NOT_FLAT
+        self._log_session_end(report)
+        return report
+
+    def _log_session_end(self, report: SessionEndReport) -> None:
+        event = "SESSION_END_FLAT" if report.flat else "SESSION_END_NOT_FLAT"
+        self._store.log_event(report.account_ref, event, self._now(), asdict(report))
 
     def _cancel_bot_pendings(self, account_ref: str) -> list[CommandResult]:
         """Cancel every active bot pending order (AGENTS.md: on stop or limit)."""

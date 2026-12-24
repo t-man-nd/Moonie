@@ -121,6 +121,14 @@ def create_app(gateway: Gateway, token: str) -> FastAPI:
         results = gateway.set_stop(account_ref, body.on)
         return {"stop_on": body.on, "cancels": [asdict(r) for r in results]}
 
+    @app.post("/session-end/{account_ref}", dependencies=guarded)
+    def session_end(account_ref: str) -> dict[str, Any]:
+        known(account_ref)
+        try:
+            return asdict(gateway.session_end(account_ref))
+        except WorkerError as exc:
+            raise HTTPException(503, f"worker unreachable: {exc}") from exc
+
     @app.post("/build/{account_ref}/confirm", dependencies=guarded)
     def confirm_build(account_ref: str) -> dict[str, Any]:
         known(account_ref)

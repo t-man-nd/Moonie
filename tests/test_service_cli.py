@@ -107,3 +107,11 @@ def test_reconcile_with_worker_down_is_503(env: Env, client: TestClient) -> None
     env.demo1.connected = False
     response = client.post("/reconcile/demo1")
     assert response.status_code == 503 and "still locked" in response.json()["detail"]
+
+
+def test_cli_session_end(client: TestClient, capsys: pytest.CaptureFixture[str]) -> None:
+    run(["reconcile", "demo1"], client, capsys)
+    code, body = run(["session-end", "demo1"], client, capsys)
+    assert code == 0 and body["flat"] is True  # type: ignore[index]
+    code, body = run(["health", "demo1"], client, capsys)
+    assert body["stop_on"] is True  # type: ignore[index]

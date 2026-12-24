@@ -157,3 +157,54 @@ def test_b11_worker_pointed_at_wrong_terminal(env: Env, key: KeyFactory) -> None
     result = env.gateway.submit(far_buy_limit(key()))
     assert result.reason == Reason.ACCOUNT_MISMATCH
     assert env.gateway.health("demo1")["identity_ok"] is False
+
+
+# --- session end (Host 2026-12-24: 19:00-23:00 VN, no overnight positions) -------
+
+
+def test_session_end_cancels_and_closes_bot_keeps_host(env: Env, key: KeyFactory) -> None:
+    env.demo1.specs["SILVER"] = env.demo1.specs["GOLD"]
+    pending = env.gateway.submit(far_buy_limit(key()))
+    position = env.gateway.submit(market_buy(key(), symbol="SILVER"))
+    host_order = env.demo1.host_places_pending()
+    host_position = env.demo1.host_opens_position("GOLD")
+    assert pending.state == position.state == "ACCEPTED"
+
+    report = env.gateway.session_end("demo1")
+    assert report.flat and report.reason is None
+    assert [r.state for r in report.cancels] == ["ACCEPTED"]
+    assert [r.state for r in report.closes] == ["ACCEPTED"]
+    assert [o.ticket for o in env.demo1.orders] == [host_order]
+    assert [p.ticket for p in env.demo1.positions] == [host_position]
+    assert env.gateway.health("demo1")["stop_on"] is True
+    assert env.gateway.submit(far_buy_limit(key())).reason == Reason.STOP_ACTIVE
+
+
+def test_session_end_is_flat_with_nothing_open(env: Env) -> None:
+    env.gateway.reconcile("demo1")
+    report = env.gateway.session_end("demo1")
+    assert report.flat and report.cancels == [] and report.closes == []
+
+
+def test_session_end_after_restart_reconciles_first(env: Env, key: KeyFactory) -> None:
+    assert env.gateway.submit(far_buy_limit(key())).state == "ACCEPTED"
+    gateway = env.restart()  # startup locked
+    report = gateway.session_end("demo1")
+    assert report.flat and env.demo1.orders == []
+
+
+def test_session_end_not_flat_when_close_rejected(env: Env, key: KeyFactory) -> None:
+    opened = env.gateway.submit(market_buy(key()))
+    assert opened.state == "ACCEPTED"
+    env.demo1.fail_next_send = "refused"
+    report = env.gateway.session_end("demo1")
+    assert not report.flat and report.reason == Reason.SESSION_NOT_FLAT
+    assert report.remaining_positions == [env.demo1.positions[0].ticket]
+
+
+def test_session_end_worker_down(env: Env, key: KeyFactory) -> None:
+    assert env.gateway.submit(far_buy_limit(key())).state == "ACCEPTED"
+    env.demo1.connected = False
+    report = env.gateway.session_end("demo1")
+    assert not report.flat and report.reason == Reason.DISCONNECTED
+    assert env.store.stop_on("demo1")
