@@ -87,10 +87,12 @@ moonie bench demo1 GOLD -n 500    # T14/T15, cần worker (và Gateway nếu đo
 
 ## Soak theo phiên T16 (2026-12-24, quyết định #23)
 - Mỗi phiên (giờ Việt Nam): 18:45 bật terminal + worker trên `:99` và Gateway (profile `poc_lifecycle`), 19:00 đặt 1 pending xa giá, 23:00 `moonie session-end demo1` rồi tắt tất cả.
-- Chạy nền: `setsid nohup .venv/bin/python scripts/session_soak.py --dates 2026-12-24,2026-12-26,2026-12-29 > ~/moonie-data/session_soak/runner.out 2>&1 &`
+- Chạy nền dưới dạng user service (không chết khi đăng xuất; cần `loginctl enable-linger tnd`, đã bật 2026-12-24):
+  `systemd-run --user --unit=moonie-session-soak --collect -p WorkingDirectory=$HOME/Moonie -p StandardOutput=append:$HOME/moonie-data/session_soak/runner.out -p StandardError=append:$HOME/moonie-data/session_soak/runner.out $HOME/Moonie/.venv/bin/python scripts/session_soak.py --dates 2026-12-24,2026-12-26,2026-12-29`
+- Không dùng `setsid nohup`: lần chạy đầu (2026-12-24) bị tắt lúc 19:23 khi Host đăng xuất desktop.
 - Thử ngay một phiên ngắn: `.venv/bin/python scripts/session_soak.py --now --minutes 5`.
 - Kết quả: `~/moonie-data/session_soak/<ngày>_summary.json` (có `pass`), tất cả phiên trong `sessions.json`.
-- Dừng runner: `kill $(cat ~/moonie-data/session_soak/runner.pid)`. Nếu dừng giữa phiên, chạy `moonie session-end demo1` trước khi tắt Gateway.
+- Dừng runner: `systemctl --user stop moonie-session-soak` (tắt cả Gateway, worker, terminal của nó). Nếu dừng giữa phiên, chạy `moonie session-end demo1` trước khi tắt Gateway.
 - Lệnh `session-end`: bật stop, hủy pending của bot, đóng vị thế của bot, đối soát, trả `flat`. Mã thoát 3 nếu chưa sạch. Stop vẫn bật sau đó; phiên sau runner chỉ tắt stop khi đối soát sạch.
 
 ## Container T20

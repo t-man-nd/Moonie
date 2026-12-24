@@ -149,7 +149,7 @@ T20 so với native, đo cùng lúc, 300 lần mỗi chặng: p50 16,8 ms ở c�
 
 - Xvfb: container `moonie-xvfb` (`DISPLAY=:99`, socket `/tmp/.X11-unix/X99`).
 - Runner soak theo phiên (`scripts/session_soak.py`, pid trong `~/moonie-data/session_soak/runner.pid`): tự bật terminal Demo 1, worker, Gateway lúc 18:45 và tắt chúng sau 23:00 giờ Việt Nam các tối 24/12, 26/12, 29/12. Ngoài phiên không có process Moonie nào chạy.
-- Dừng runner: `kill $(cat ~/moonie-data/session_soak/runner.pid)`. Nếu đang trong phiên: `moonie session-end demo1`, rồi `pkill -f "moonie gateway serve"`; `pkill -f "moonie.mt5_worker --terminal C:.MT5.demo1"`.
+- Runner chạy là user service `moonie-session-soak` (linger bật, không chết khi đăng xuất). Dừng: `systemctl --user stop moonie-session-soak`. Nếu đang trong phiên: `moonie session-end demo1`, rồi `pkill -f "moonie gateway serve"`; `pkill -f "moonie.mt5_worker --terminal C:.MT5.demo1"`.
 - Soak 72 h cũ đã dừng (dữ liệu giữ trong `~/moonie-data/soak/`).
 - Dừng Xvfb: `docker rm -f moonie-xvfb`.
 
