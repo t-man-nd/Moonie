@@ -11,43 +11,23 @@ any component starts:
 
 from enum import StrEnum
 from ipaddress import ip_address
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Annotated, Self
 from urllib.parse import urlparse
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from moonie.secret_ref import parse_secret_ref
+
 V0_0_MAX_LOT_CAP = 0.01
 EXECUTION_SECRET_REF_V0_0 = "accounts/demo.json#0"
-ALLOWED_SECRET_FILES = frozenset({"demo.json", "sandbox.json"})
-FORBIDDEN_SECRET_FILES = frozenset({"live.json"})
 
 
 class Mode(StrEnum):
     SANDBOX = "SANDBOX"
     DEMO = "DEMO"
     LIVE = "LIVE"
-
-
-class SecretRefError(ValueError):
-    """Raised for a secret reference that must never be opened."""
-
-
-def parse_secret_ref(ref: str) -> tuple[PurePosixPath, int]:
-    """Split `accounts/<file>.json#<index>` and refuse forbidden files.
-
-    Only the reference is checked; the file itself is never opened here.
-    """
-    path_part, sep, index_part = ref.partition("#")
-    path = PurePosixPath(path_part)
-    if path.name in FORBIDDEN_SECRET_FILES:
-        raise SecretRefError(f"secret file '{path.name}' is forbidden in v0.0")
-    if not sep or not index_part.isdigit():
-        raise SecretRefError("secret_ref must look like 'accounts/<file>.json#<index>'")
-    if path.parent != PurePosixPath("accounts") or path.name not in ALLOWED_SECRET_FILES:
-        raise SecretRefError(f"secret_ref must point to accounts/{sorted(ALLOWED_SECRET_FILES)}")
-    return path, int(index_part)
 
 
 class RiskProfile(BaseModel):
@@ -79,6 +59,8 @@ class Account(BaseModel):
     max_lot_per_order: Annotated[float, Field(gt=0)]
     risk_profile: str
     worker_url: str | None = None
+    wine_prefix: str | None = None  # e.g. ~/.wine-moonie-xmdemo
+    windows_python: str = "C:\\Python312\\python.exe"
     purpose: str = ""
 
     @field_validator("secret_ref")

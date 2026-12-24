@@ -7,7 +7,8 @@ import pytest
 from conftest import config_data
 from pydantic import ValidationError
 
-from moonie.config import MoonieConfig, SecretRefError, load_config, parse_secret_ref
+from moonie.config import MoonieConfig, load_config
+from moonie.secret_ref import SecretRefError, parse_secret_ref
 
 REPO = Path(__file__).resolve().parents[1]
 
