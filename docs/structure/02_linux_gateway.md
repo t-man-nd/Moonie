@@ -47,26 +47,30 @@ flowchart TB
     E --> F{"Loại lệnh"}
     F -->|"mở mới"| G1{"Đã có lệnh bot<br/>trên symbol?"}
     G1 -->|"có"| X5["DUPLICATE_EXPOSURE"]
-    G1 --> G2{"Risk: lot · margin<br/>stop · R:R ≥ 1.5"}
-    G2 -->|"không đạt"| X6["VOLUME_BELOW_MIN, ..."]
+    G1 --> G2{"Lệnh: lot ≤ 0.01 · min lot<br/>stop · R:R ≥ 1.5 · margin"}
+    G2 -->|"không đạt"| X6["LOT_ABOVE_CAP,<br/>VOLUME_BELOW_MIN, ..."]
+    G2 --> G3{"Bộ đếm profile:<br/>lỗ ngày ≤ 3% · tuần ≤ 6%<br/>rủi ro mở ≤ 3% · ≤ 3 vị thế"}
+    G3 -->|"vượt"| X9["DAILY_LOSS_LIMIT,<br/>WEEKLY_LOSS_LIMIT, ..."]
     F -->|"sửa / hủy / đóng"| O{"Lệnh của bot?<br/>magic + intent"}
     O -->|"không"| X7["NOT_OWNER"]
     O -->|"sửa"| M{"≤ 3 lần và<br/>cách ≥ 60 s?"}
     M -->|"không"| X8["MODIFY_LIMIT"]
     O -->|"hủy / đóng"| H
     M --> H
-    G2 --> H
+    G3 --> H
     H["Ghi intent SUBMITTING<br/>vào SQLite TRƯỚC"] --> OUT(["Gửi worker"])
 
     classDef blocked fill:#fdd,stroke:#c00,color:#900
-    class X1,X2,X3,X4,X5,X6,X7,X8 blocked
+    class X1,X2,X3,X4,X5,X6,X7,X8,X9 blocked
 ```
+
+**Khi bật stop:** Gateway tự gửi lệnh hủy cho mọi pending của bot, giữ vị thế và SL, không đụng lệnh Host.
 
 ## Lưu trữ
 
 | Nơi | Chứa | Giữ qua restart |
 |---|---|---|
-| `state/gateway.sqlite` | intent, idempotency key, stop, bộ đếm risk, bộ đếm sửa lệnh, ánh xạ comment ↔ intent | Có |
+| `state/gateway.sqlite` | intent, idempotency key, stop, equity đầu ngày/tuần, bộ đếm sửa lệnh, ticket của bot, ánh xạ comment ↔ intent | Có |
 | `raw/bars/broker=XM/symbol=…/tf=…/date=….parquet` | nến, có `server_time` + giờ UTC | Có |
 | `raw/ticks/…`, `snapshots/symbol_info/*.json` | tick, thông số hợp đồng | Có |
 | `logs/` | log đã che password/token | Có |

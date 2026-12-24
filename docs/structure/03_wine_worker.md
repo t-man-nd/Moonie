@@ -55,7 +55,9 @@ flowchart TB
     D -->|"không"| X2["NOT_OWNER"]
     D -->|"hủy pending"| SEND
     D -->|"sửa / đóng"| E
-    C -->|"mở mới"| E["symbol_info_tick"]
+    C -->|"mở mới"| L{"volume ≤ max_lot?"}
+    L -->|"không"| X5["LOT_ABOVE_CAP"]
+    L --> E["symbol_info_tick"]
     E --> F{"Tuổi giá ≤ max_quote_age_ms<br/>spread ≤ max_spread_points?"}
     F -->|"không"| X3["QUOTE_STALE /<br/>SPREAD_TOO_WIDE"]
     F --> G["order_check"]
@@ -64,5 +66,5 @@ flowchart TB
     SEND --> R(["Trả kết quả cho Gateway"])
 
     classDef blocked fill:#fdd,stroke:#c00,color:#900
-    class X1,X2,X3,X4 blocked
+    class X1,X2,X3,X4,X5 blocked
 ```

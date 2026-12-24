@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `PROPOSED` |
+| **Trạng thái** | `APPROVED` (Host, 2026-12-24) |
 | **Ngày** | 2026-12-24 |
 | **Phạm vi** | v0.0: `docs/poc_v0_0_plan.md` §2.3, §5, §6 |
 | **Liên quan** | `old_ver/Miledas/` (README, `config.yaml`, `shared/config_schema.py`, `shared/constants.py`, `scripts/download_history.py`, `.github/workflows/test.yml`), `docs/v0.0.txt` dòng 72–73, `docs/idea_v2.txt` §11 |
@@ -68,8 +68,8 @@
 | §7 bước 2 | C3: thêm CI |
 | `docs/structure/02`, `03` | Vẽ thêm bước C1, C2 |
 
-## 5. Cần Host quyết
+## 5. Quyết định của Host (2026-12-24)
 
-1. **C1:** dùng số của idea_v2 profile Demo 1% (lỗ ngày 3%, tuần 6%, rủi ro mở 3%, tối đa 3 vị thế) cho v0.0?
-2. **C2:** trần lot 0.01 cho Demo trong v0.0?
-3. **C3:** thêm CI GitHub Actions khi bắt đầu có code?
+1. **C1:** Đồng ý số của idea_v2 profile Demo 1%: lỗ ngày 3%, tuần 6%, rủi ro mở 3%, tối đa 3 vị thế.
+2. **C2:** Đồng ý trần 0.01 lot cho Demo trong v0.0.
+3. **C3:** Đồng ý thêm CI GitHub Actions ở bước 2.

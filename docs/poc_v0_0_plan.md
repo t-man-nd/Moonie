@@ -1,6 +1,6 @@
 # Moonie v0.0 — Phương án POC (trước khi viết code)
 
-Trạng thái: **APPROVED (Host duyệt kiến trúc §2, 2026-12-24).** Còn chờ: risk cap §5 (sau bước đo margin), `docs/proposal/miledas_comparison.md`. Chưa có code, chưa có kết quả đo MT5.
+Trạng thái: **APPROVED (Host duyệt kiến trúc §2, 2026-12-24).** Còn chờ: risk cap §5 (sau bước đo margin). Chưa có code, chưa có kết quả đo MT5.
 Cập nhật 2026-12-24 theo `docs/proposal/poc_v0_0_review_fixes.md` (APPROVED).
 Tham chiếu: `docs/v0.0.txt` (brief), `docs/idea_v2.txt`, `docs/AGENTS.md` (quy ước REQUIRED/PROPOSED/TBD/POC).
 
@@ -65,6 +65,16 @@ Mọi lệnh ghi đều kèm `account_ref`, `mode` và `idempotency_key`.
 - Pre-check: đã có lệnh/vị thế của bot trên symbol đó (tính cả intent `SUBMITTING`/`UNKNOWN`) → chặn, `DUPLICATE_EXPOSURE`.
 - Trước khi gửi lệnh: gọi `order_check` (idea_v2 §11).
 
+**Bộ đếm risk theo profile** (brief 4.5; `miledas_comparison.md` C1, Host duyệt 2026-12-24):
+- Profile Demo 1% (idea_v2 §11): lỗ ngày 3%, lỗ tuần 6%, tổng rủi ro mở 3%, tối đa 3 vị thế.
+- Vượt → chặn lệnh mở mới: `DAILY_LOSS_LIMIT`, `WEEKLY_LOSS_LIMIT`, `OPEN_RISK_LIMIT`, `MAX_POSITIONS`. Không tự đóng vị thế.
+- Lỗ ngày/tuần = (equity đầu kỳ − equity hiện tại) / equity đầu kỳ. Equity đầu kỳ ghi vào SQLite lần đầu thấy kỳ mới (ngày UTC, tuần bắt đầu thứ Hai UTC), giữ qua restart.
+- Rủi ro mở = tổng lỗ dự kiến tại SL của lệnh bot còn hoạt động + lệnh mới. Lệnh Host chỉ được đếm vào số vị thế; lỗ dự kiến của lệnh Host `TBD` (chưa tính ở v0.0).
+
+**Trần lot cứng** (`miledas_comparison.md` C2): `max_lot_per_order` của từng tài khoản, v0.0 tối đa **0.01**. Vượt → `LOT_ABOVE_CAP`. Kiểm tra ở Gateway và ở worker.
+
+**Khi bật stop** (REQUIRED, AGENTS.md "Permissions and Trading Constraints"): Gateway tự gửi lệnh hủy cho mọi pending của bot; giữ nguyên vị thế và SL đã đặt; không đụng lệnh Host.
+
 **`magic` và `comment`:**
 - `magic`: mỗi `account_ref` một giá trị cố định, khác 0, khai báo trong `accounts.yaml`; schema kiểm tra duy nhất. Lệnh Host tự đặt có magic = 0.
 - `comment`: `mn:` + 12 ký tự đầu của `intent_id` (ULID), tổng ≤ 16 ký tự. Bảng ánh xạ đầy đủ lưu trong SQLite.
@@ -88,6 +98,7 @@ Mọi lệnh ghi đều kèm `account_ref`, `mode` và `idempotency_key`.
 ### 2.5 Worker: một luồng MT5 và kiểm tra giá lúc gửi
 - Trong mỗi worker chỉ **một luồng** gọi `MetaTrader5`. Việc khác xếp hàng; **lệnh ghi ưu tiên** trước việc đọc. Hàng đợi có giới hạn; đầy → `WORKER_BUSY`. Đọc lịch sử dài được chia nhỏ.
 - Các tài khoản vẫn chạy song song (mỗi tài khoản một terminal + worker). Training ở process riêng, không qua MT5.
+- **Trần lot lần hai:** worker từ chối `LOT_ABOVE_CAP` nếu `volume` vượt `max_lot` trong request.
 - **Kiểm tra giá liền một mạch** (brief 4.4): Gateway gửi kèm `max_quote_age_ms`, `max_spread_points`, `deviation`. Worker trong cùng một bước: kiểm tra login/server → `symbol_info_tick` → vượt ngưỡng thì từ chối (`QUOTE_STALE`, `SPREAD_TOO_WIDE`) → không thì `order_send` với đúng giá vừa đọc.
   - Tuổi giá tính bằng giờ UTC đã chuyển đổi (§2.6).
   - Phân biệt "thị trường đóng cửa" (theo phiên trong snapshot) với "giá cũ".
@@ -118,8 +129,8 @@ Phiên bản thực tế ghi vào `docs/poc_v0_0_setup.md`. Không pin số phi�
 
 ## 4. Tài khoản, secret, dữ liệu
 
-- `configs/accounts.example.yaml` (có trong repo, không chứa secret): `account_ref`, `mode` (SANDBOX/DEMO/LIVE), `expected_login`, `expected_server`, `terminal_path`, `secret_ref`, `execution_enabled`, `magic`.
-  - Schema chặn ngay từ lúc nạp cấu hình: LIVE luôn `execution_enabled=false` trong v0.0, SANDBOX không có worker broker, Demo 2 `execution_enabled=false`, `magic` khác 0 và duy nhất.
+- `configs/accounts.example.yaml` (có trong repo, không chứa secret): `account_ref`, `mode` (SANDBOX/DEMO/LIVE), `expected_login`, `expected_server`, `terminal_path`, `secret_ref`, `execution_enabled`, `magic`, `max_lot_per_order`, `risk_profile`.
+  - Schema chặn ngay từ lúc nạp cấu hình: LIVE luôn `execution_enabled=false` trong v0.0, SANDBOX không có worker broker, chỉ Demo 1 (`accounts/demo.json#0`) được `execution_enabled=true`, `magic` khác 0 và duy nhất, `max_lot_per_order` ≤ 0.01.
 - Thông tin đăng nhập: `accounts/*.json` (trong `.gitignore`, quyền `600`). Log đi qua bộ lọc che (redact) password/token.
   - `demo.json`: 3 tài khoản XM Demo. **Mọi test lệnh POC chỉ chạy trên Demo 1** (phần tử đầu).
   - Demo 2: chỉ đăng nhập **chỉ đọc** để test cô lập (T15, B11), không gửi lệnh.
@@ -164,7 +175,7 @@ Phương án (Host chọn sau bước đo):
 | T01 | Sai login/server so với cấu hình → mọi command bị chặn, 0 request ra MT5 | unit + Demo |
 | T02 | Mode LIVE / SANDBOX / Demo 2 gửi lệnh → bị chặn từ lớp cấu hình và gateway | unit |
 | T03 | Quote stale / spread rộng (kiểm tra trong worker ngay lúc gửi) → chặn mở/tăng rủi ro; hủy pending vẫn được gửi | unit + Demo |
-| T04 | Volume < min lot / margin thiếu / stop distance vi phạm / net R:R < 1.5 → reason code | unit + Demo |
+| T04 | Volume < min lot / vượt trần lot / margin thiếu / stop distance vi phạm / net R:R < 1.5 / vượt trần lỗ ngày, tuần, rủi ro mở, số vị thế → reason code | unit + Demo |
 | T05 | Hai request đồng thời cùng idempotency key → tối đa 1 broker order (dùng pending xa giá) | unit + Demo |
 | T06 | Kill gateway sau khi worker gửi nhưng trước khi lưu kết quả → restart, reconcile, gửi lại cùng key → không trùng (dùng pending xa giá) | fixture + Demo |
 | T07 | Worker timeout → UNKNOWN → chặn tới khi reconcile (dùng pending xa giá) | unit + Demo |
@@ -198,7 +209,7 @@ Ngưỡng ban đầu (PROPOSED, chốt sau benchmark đầu tiên và trước v
 ## 7. Thứ tự thực hiện
 
 1. **Host:** tạo XM Demo và lưu secret (kiến trúc §2 đã duyệt 2026-12-24).
-2. Viết khung code + test thuần Linux: config, gateway, FakeWorker, intent store, CLI, chuyển giờ, giới hạn sửa lệnh, quyền sở hữu. Làm được ngay sau khi plan được duyệt, không cần MT5.
+2. Viết khung code + test thuần Linux: config, gateway, FakeWorker, intent store, CLI, chuyển giờ, giới hạn sửa lệnh, quyền sở hữu, bộ đếm risk, trần lot. Thêm CI GitHub Actions chạy `ruff` + `mypy` + `pytest` (không secret, không MT5). Làm được ngay, không cần MT5.
 3. Cài MT5 terminal (portable) trong Wine, Host bật AlgoTrading, viết mt5_worker, chạy T01, T11 (gồm đo margin), T12 (chỉ đọc).
 4. **Host** chọn A/B/C ở §5 theo số đo.
 5. Chạy test lệnh Demo (T03–T10, T11b, T18, T19) theo risk cap Host chọn.
@@ -236,9 +247,11 @@ Mỗi khi Host quyết một việc, agent cập nhật dòng tương ứng. Kh�
 | 15 | Chạy terminal không màn hình | `CHỜ` (trước T16, T10) | — | §3 |
 | 16 | Kiến trúc §2 | Duyệt; đã so với Miledas (`docs/proposal/miledas_comparison.md`) | 2026-12-24 | toàn plan |
 | 17 | Risk cap A/B/C (và X USD, N lệnh nếu A) | `CHỜ` (sau bước đo margin) | — | §5 |
+| 18 | Bộ đếm risk theo profile | Profile Demo 1%: lỗ ngày 3%, tuần 6%, rủi ro mở 3%, tối đa 3 vị thế | 2026-12-24 | §2.3, T04 |
+| 19 | Trần lot | 0.01 cho Demo trong v0.0; kiểm tra ở Gateway và worker | 2026-12-24 | §2.3, §2.5, §4, T04 |
+| 20 | CI | GitHub Actions: ruff + mypy + pytest | 2026-12-24 | §7 |
 
 ### 9.2 Còn cần Host
 1. Risk cap A/B/C sau bước đo margin (#17).
 2. Cách chạy terminal không màn hình (#15), trước T16.
-3. Proposal `miledas_comparison.md`: bộ đếm risk theo profile, trần lot, CI.
-4. Host tự nhập thông tin XM Demo vào file secret. Agent không nhận mật khẩu qua chat.
+3. Host tự nhập thông tin XM Demo vào file secret. Agent không nhận mật khẩu qua chat.
