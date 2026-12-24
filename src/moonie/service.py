@@ -16,7 +16,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from moonie.gateway import Gateway, ModifyCommand, OpenCommand
-from moonie.worker_api import OrderKind, Side
+from moonie.worker_api import OrderKind, Side, WorkerError
 
 TOKEN_ENV = "MOONIE_GATEWAY_TOKEN"
 DEFAULT_TOKEN_PATH = Path("~/.config/moonie/gateway.token").expanduser()
@@ -110,7 +110,10 @@ def create_app(gateway: Gateway, token: str) -> FastAPI:
     @app.post("/reconcile/{account_ref}", dependencies=guarded)
     def reconcile(account_ref: str) -> dict[str, Any]:
         known(account_ref)
-        return asdict(gateway.reconcile(account_ref))
+        try:
+            return asdict(gateway.reconcile(account_ref))
+        except WorkerError as exc:  # stays locked; the caller retries
+            raise HTTPException(503, f"worker unreachable, still locked: {exc}") from exc
 
     @app.post("/stop/{account_ref}", dependencies=guarded)
     def stop(account_ref: str, body: StopBody) -> dict[str, Any]:

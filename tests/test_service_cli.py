@@ -100,3 +100,10 @@ def test_token_file_mode_600(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         read_token(path)
     with pytest.raises(FileExistsError):
         write_new_token(path)
+
+
+def test_reconcile_with_worker_down_is_503(env: Env, client: TestClient) -> None:
+    """Seen on XM Demo during T10: the terminal was restarting and reconcile gave 500."""
+    env.demo1.connected = False
+    response = client.post("/reconcile/demo1")
+    assert response.status_code == 503 and "still locked" in response.json()["detail"]
