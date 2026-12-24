@@ -52,7 +52,7 @@ Nguồn: `old_ver/Miledas/scripts/download_history.py`, file duy nhất của Mi
 5. `symbol_select` cho các symbol cần dùng, lấy tên chính xác từ `symbol_info`.
 
 Bảo vệ secret:
-- `accounts/` đã nằm trong `.gitignore`. Đổi quyền file về `600` (hiện là `664`).
+- `accounts/` đã nằm trong `.gitignore`. Quyền file là `600` (đã đổi, kiểm tra 2026-12-20).
 - Password chỉ giữ trong bộ nhớ worker; không ghi log, không trả qua API, không đưa vào message stream.
 - Mất phiên: tự đăng nhập lại theo 3.2.
 
@@ -68,7 +68,7 @@ MT5 terminal ── worker (Wine) ──stream, 127.0.0.1 + token──▶ Linux
                      ▲
                      └──HTTP── Gateway (lệnh, như plan)
 ```
-- **Kênh giá (mới, Host duyệt cho v0.0):** worker đọc `symbol_info_tick` theo vòng ngắn, chỉ cho symbol đang dùng, và đẩy ngay qua kết nối mở sẵn.
+- **Kênh giá (Host duyệt 2026-12-11; hoãn 2026-12-24, xem mục 7.4):** worker đọc `symbol_info_tick` theo vòng ngắn, chỉ cho symbol đang dùng, và đẩy ngay qua kết nối mở sẵn.
 - **Sự kiện đóng nến:** phát hiện bằng tick đầu của nến mới, xác nhận bằng `copy_rates_from_pos(..., 1, n)` (chỉ nến đã đóng).
 - **Mỗi message** có `seq`, `time_msc` của broker và `sent_at`, để đo trễ và phát hiện mất gói. Mất gói thì lấy lại nến qua HTTP.
 - **Kênh lệnh:** giữ nguyên HTTP qua Gateway; không đổi quyền.
@@ -112,3 +112,4 @@ Chưa có số đo nào; mọi lợi ích về tốc độ ở trên là giả �
 1. ~~Đưa kênh stream (3.3) vào v0.0 hay để v0.1.~~ **Đã quyết (2026-12-11): làm trong v0.0.**
 2. ~~Worker có giữ password không.~~ **Đã quyết (2026-12-11): tự đăng nhập từ `demo.json`, `sandbox.json`; không động vào `live.json` khi chưa được phép.**
 3. ~~Vai trò tài khoản trong `sandbox.json`.~~ **Đã quyết (2026-12-11): là tài khoản XM Demo dành cho nghiên cứu, áp mọi quy tắc Demo. Mọi test POC chỉ chạy trên Demo 1.**
+4. **Thay đổi (2026-12-24):** hoãn kênh đẩy giá (3.3). v0.0 lấy giá qua HTTP sẵn có, đo trong T14/T15; chỉ làm kênh đẩy khi số đo không đạt ngưỡng Host chốt. Nguồn: `docs/proposal/poc_v0_0_review_fixes.md` B10.
