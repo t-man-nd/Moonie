@@ -58,6 +58,7 @@ Mọi lệnh ghi đều kèm `account_ref`, `mode` và `idempotency_key`.
 - Trạng thái intent: `NEW → SUBMITTING → ACCEPTED | REJECTED | UNKNOWN → RECONCILED`. Ghi vào SQLite (WAL, transaction) **trước** khi gửi sang worker (write-ahead).
 - `idempotency_key` là UNIQUE: request thứ hai cùng key nhận lại kết quả/trạng thái của intent cũ, không gửi lần hai.
 - Timeout → `UNKNOWN` → chặn gửi mọi lệnh mở mới đến khi `reconcile()` xác định được kết quả.
+  - Reconcile không tìm thấy lệnh → intent vẫn `UNKNOWN` (`RECONCILE_NOT_FOUND`), vẫn chặn (brief 4.4). Host kiểm tra terminal rồi chạy `moonie resolve <account> <intent_id>`; Gateway reconcile thêm một lần, nếu vẫn không thấy mới đóng intent (`HOST_CONFIRMED_NOT_FOUND`).
 - Khởi động lại: lock mặc định bật, đối soát orders/deals/positions xong mới mở quyền. Stop và bộ đếm risk được giữ qua restart, không tự mở khóa.
 
 **Một vị thế mỗi symbol/account** (idea_v2 §11):
@@ -209,12 +210,23 @@ Ngưỡng ban đầu (PROPOSED, chốt sau benchmark đầu tiên và trước v
 ## 7. Thứ tự thực hiện
 
 1. **Host:** tạo XM Demo và lưu secret (kiến trúc §2 đã duyệt 2026-12-24).
-2. Viết khung code + test thuần Linux: config, gateway, FakeWorker, intent store, CLI, chuyển giờ, giới hạn sửa lệnh, quyền sở hữu, bộ đếm risk, trần lot. Thêm CI GitHub Actions chạy `ruff` + `mypy` + `pytest` (không secret, không MT5). Làm được ngay, không cần MT5.
+2. **Xong 2026-12-24** (xem 7.1). Viết khung code + test thuần Linux: config, gateway, FakeWorker, intent store, CLI, chuyển giờ, giới hạn sửa lệnh, quyền sở hữu, bộ đếm risk, trần lot. Thêm CI GitHub Actions chạy `ruff` + `mypy` + `pytest` (không secret, không MT5). Làm được ngay, không cần MT5.
 3. Cài MT5 terminal (portable) trong Wine, Host bật AlgoTrading, viết mt5_worker, chạy T01, T11 (gồm đo margin), T12 (chỉ đọc).
 4. **Host** chọn A/B/C ở §5 theo số đo.
 5. Chạy test lệnh Demo (T03–T10, T11b, T18, T19) theo risk cap Host chọn.
 6. Benchmark (T14, T15), T20, soak (T16), viết `poc_v0_0_setup.md`, `poc_v0_0_report.md`, `symbol_mapping.json`, `replay_v0_1_proposal.md`.
 7. Nếu Wine không đạt: báo cáo FAIL kèm bằng chứng, đề xuất thử trên Windows host/VM (cần Host đồng ý).
+
+### 7.1 Kết quả bước 2 (2026-12-24)
+- Code: `src/moonie/` (config, gateway, store, risk, timeconv, worker_api, worker_rules, service, cli). Mẫu cấu hình: `configs/accounts.example.yaml`.
+- Test: 90 unit test trong `tests/`, chạy với `FakeWorker` → **kết quả fixture, chưa phải bằng chứng broker**. Phủ phần unit của T01–T09, T17, T18, T19, B1, B5, B7, B11, C1, C2.
+- Đã thử cố ý làm hỏng 6 kiểm tra an toàn (giới hạn sửa, magic, stop, timeout → UNKNOWN, định danh tài khoản, chặn khi UNKNOWN): mỗi lần đều có test báo lỗi.
+- CI: `.github/workflows/test.yml` (ruff + mypy + pytest), đã chạy thử trong môi trường sạch giống CI: đạt.
+- Chi tiết chốt khi viết code:
+  - Lần chạy đầu với một terminal: build chưa được xác nhận → chỉ đọc cho tới khi Host chạy `moonie build-confirm` (sau T01, T11).
+  - `worker_rules.py` chỉ dùng thư viện chuẩn; worker trong Wine dùng lại nguyên file. Gateway gửi kèm offset giờ server, nên worker không cần dữ liệu múi giờ.
+  - Lệnh sửa làm tăng rủi ro phải qua lại kiểm tra rủi ro mỗi lệnh và rủi ro mở.
+- Còn `TBD` cho bước 3: phân biệt "thị trường đóng cửa" với "giá cũ" (cần lịch phiên từ T11); client HTTP tới worker; worker thật.
 
 ## 8. Sai khác so với thiết kế
 - Gateway tách thành 2 process (Linux service + Wine worker). Vẫn là một thành phần "gateway" về quyền hạn; không thay đổi quyền.

@@ -19,6 +19,23 @@ export WINEPREFIX=$HOME/.wine-moonie-xmdemo WINEDEBUG=-all
 wine 'C:\Python312\python.exe' ...
 ```
 
+## Môi trường dev Linux (2026-12-24)
+- Python 3.12.16 qua `uv` 0.13.14 trong `.venv`; gói theo `requirements.lock`.
+- Package `moonie` cài dạng editable để có lệnh `moonie`:
+```
+uv venv --python 3.12 .venv
+uv pip sync --python .venv/bin/python requirements.lock
+uv pip install --python .venv/bin/python -e . --no-deps
+```
+- Kiểm tra (giống CI `.github/workflows/test.yml`, không cần MT5, không cần secret):
+```
+.venv/bin/ruff check src tests && .venv/bin/ruff format --check src tests
+.venv/bin/mypy
+.venv/bin/pytest
+```
+- Lệnh chạy được ngay: `moonie config check configs/accounts.example.yaml`, `moonie time`, `moonie token init`.
+- Các lệnh gọi Gateway (`health`, `submit`, …) cần Gateway chạy cùng worker thật: bước 3.
+
 ## Chưa làm
 - MT5 terminal của XM trong prefix trên (cần GUI + đăng nhập Demo); ghi build từ `terminal_info()`.
 - `mt5.initialize()` + `account_info()` từ Windows Python.
