@@ -82,17 +82,32 @@ def test_t17_live_json_refused_before_open(repo: Path) -> None:
 
 
 def test_t01_refuses_to_start_on_wrong_account(repo: Path) -> None:
-    worker = MT5Worker(FakeMT5(99, SERVER), settings(repo))
+    """Configured login differs from the secret's login: refuse before any MT5 call."""
+    mt5 = FakeMT5(DEMO1_LOGIN, SERVER)
+    with pytest.raises(SystemExit, match="ACCOUNT_MISMATCH"):
+        MT5Worker(mt5, settings(repo, expected_login=99)).start()
+    assert mt5.initialize_calls == []
+
+
+def test_t01_refuses_when_login_lands_on_another_server(repo: Path) -> None:
+    worker = MT5Worker(FakeMT5(DEMO1_LOGIN, SERVER), settings(repo, expected_server="Other-1"))
     with pytest.raises(SystemExit, match="ACCOUNT_MISMATCH"):
         worker.start()
 
 
-def test_login_uses_secret_and_portable_terminal(repo: Path) -> None:
+def test_attaches_without_login_when_terminal_is_on_the_account(repo: Path) -> None:
+    """A re-login can switch AlgoTrading off in MT5, so it is avoided."""
     mt5 = FakeMT5(DEMO1_LOGIN, SERVER)
     MT5Worker(mt5, settings(repo)).start()
-    assert mt5.initialize_kwargs["login"] == DEMO1_LOGIN
+    assert mt5.logins == 0 and "password" not in mt5.initialize_calls[0]
     assert mt5.initialize_kwargs["portable"] is True
     assert mt5.initialize_kwargs["path"].endswith("demo1\\terminal64.exe")
+
+
+def test_logs_in_from_secret_when_terminal_is_on_another_account(repo: Path) -> None:
+    mt5 = FakeMT5(99, SERVER)
+    MT5Worker(mt5, settings(repo)).start()
+    assert mt5.logins == 1 and mt5.initialize_kwargs["login"] == DEMO1_LOGIN
 
 
 def test_b4_all_mt5_calls_on_one_thread(repo: Path) -> None:

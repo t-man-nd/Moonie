@@ -126,35 +126,53 @@ class MT5Worker:
         self.call(self._connect_and_verify, write=True)
 
     def _connect_and_verify(self) -> None:
-        self._initialize()
-        info = self.mt5.account_info()
-        if info is None:
-            raise Unavailable(f"account_info failed: {self.mt5.last_error()}")
-        reason = worker_rules.account_reason(
-            info.login,
-            info.server,
-            self.settings.expected_login,
-            self.settings.expected_server,
-        )
         secret_login = int(self._secret["mt_id"])
-        if reason or secret_login != self.settings.expected_login:
+        if secret_login != self.settings.expected_login:
+            raise SystemExit(worker_rules.REASON_ACCOUNT_MISMATCH)
+        reason = self._attach_or_login()
+        if reason:
             self.mt5.shutdown()
             raise SystemExit(worker_rules.REASON_ACCOUNT_MISMATCH)
         terminal = self.mt5.terminal_info()
         self.build = int(terminal.build)
         log.info("connected: build=%s trade_allowed=%s", terminal.build, terminal.trade_allowed)
 
-    def _initialize(self) -> None:
+    def _initialize(self, *, login: bool) -> None:
+        credentials: dict[str, Any] = {}
+        if login:
+            credentials = {
+                "login": int(self._secret["mt_id"]),
+                "password": self._secret["password"],
+                "server": self._secret["server"],
+            }
         ok = self.mt5.initialize(
             path=self.settings.terminal_path,
-            login=int(self._secret["mt_id"]),
-            password=self._secret["password"],
-            server=self._secret["server"],
             timeout=self.settings.init_timeout_ms,
             portable=True,
+            **credentials,
         )
         if not ok:
             raise Unavailable(f"initialize failed: {self.mt5.last_error()}")
+
+    def _account_reason(self) -> str | None:
+        info = self.mt5.account_info()
+        if info is None:
+            raise Unavailable(f"account_info failed: {self.mt5.last_error()}")
+        return worker_rules.account_reason(
+            info.login, info.server, self.settings.expected_login, self.settings.expected_server
+        )
+
+    def _attach_or_login(self) -> str | None:
+        """Attach without credentials first; log in only if the terminal is on
+        another account. A login, even to the same account, can make MT5 turn
+        AlgoTrading off ("disable algorithmic trading when the account has been
+        changed", seen on XM Demo 2026-12-24)."""
+        self._initialize(login=False)
+        if not self._account_reason():
+            return None
+        log.info("terminal is on another account: logging in from the secret")
+        self._initialize(login=True)
+        return self._account_reason()
 
     def _ensure_connected(self) -> None:
         """Bounded reconnect with backoff (proposal MT5 §3.2)."""
@@ -163,14 +181,7 @@ class MT5Worker:
         for attempt in range(RECONNECT_TRIES):
             time.sleep(2**attempt)
             try:
-                self._initialize()
-                info = self.mt5.account_info()
-                if info is not None and not worker_rules.account_reason(
-                    info.login,
-                    info.server,
-                    self.settings.expected_login,
-                    self.settings.expected_server,
-                ):
+                if not self._attach_or_login():
                     log.info("reconnected after %d attempt(s)", attempt + 1)
                     return
             except Unavailable:

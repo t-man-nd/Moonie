@@ -59,6 +59,8 @@ class FakeMT5:
         self.thread_ids: set[int] = set()
         self.calls: list[str] = []
         self.initialize_kwargs: dict[str, Any] = {}
+        self.initialize_calls: list[dict[str, Any]] = []
+        self.logins = 0
         self._tickets = itertools.count(5001)
 
     def _rec(self, name: str) -> None:
@@ -68,6 +70,10 @@ class FakeMT5:
     def initialize(self, **kwargs: Any) -> bool:
         self._rec("initialize")
         self.initialize_kwargs = kwargs
+        self.initialize_calls.append(kwargs)
+        if self.connected and "login" in kwargs:
+            self.login, self.server = kwargs["login"], kwargs["server"]
+            self.logins += 1
         return self.connected
 
     def shutdown(self) -> None:
