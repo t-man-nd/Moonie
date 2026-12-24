@@ -229,13 +229,21 @@ def run_session(label: str, start: datetime, open_at: datetime, end: datetime) -
             for k in ("time_offset", "trade_allowed", "unknown_intents", "stop_on", "identity_ok")
         }
         summary["host_tickets_start"] = host_tickets()
+        leftover = bot_tickets()
+        if leftover:  # an earlier run was cut off: close what it left first
+            summary["leftover_bot_tickets"] = leftover
+            cleanup = post("/session-end/demo1")
+            summary["leftover_cleanup"] = {k: cleanup.get(k) for k in ("flat", "reason")}
+            log(f"{label}: leftover {leftover} cleaned {summary['leftover_cleanup']}")
+            gh = get(f"{GATEWAY}/health/demo1")
         clean = gh.get("unknown_intents") == 0 and not bot_tickets()
         summary["startup_clean"] = clean
         if gh.get("stop_on") and clean:
             post("/stop/demo1", {"on": False})
 
         sleep_until(open_at)
-        placed = far_limit(f"session-{label}-pending")
+        run_id = datetime.now(UTC).strftime("%H%M%S")  # a rerun gets a new key
+        placed = far_limit(f"session-{label}-pending-{run_id}")
         summary["pending"] = {k: placed.get(k) for k in ("state", "reason", "broker_ticket")}
         log(f"{label}: pending {summary['pending']}")
 
