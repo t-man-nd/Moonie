@@ -2,12 +2,12 @@
 
 | | |
 |---|---|
-| **Ngày** | 2026-12-24 (soak T16 kết thúc 2026-12-27 05:25 UTC) |
+| **Ngày** | 2026-12-24 (soak theo phiên T16: 24/12, 26/12, 29/12, 19:00–23:00 giờ Việt Nam) |
 | **Branch** | `v0.0` |
 | **Máy** | Ubuntu 22.04, 12 CPU, 15,4 GiB RAM; winehq-staging 12.0~rc3; Python Linux 3.12 (uv); Windows Python 3.12 trong Wine |
 | **Broker** | XM Demo 1 (`XMGlobal-MT5 6`, 1:100, 100 USD), Demo 2 (`XMGlobal-MT5 2`, chỉ đọc); MT5 build 6416, portable |
 | **Risk cap** | Phương án A (Host chọn 2026-12-24): tối đa 3 USD/lệnh, 5 lệnh market; profile `poc_lifecycle`, chỉ Demo 1 |
-| **Kết luận ngắn** | Wine **đạt** mọi test đã chạy, gồm vòng đời lệnh thật trên Demo 1: chống gửi trùng, timeout, crash, restart, stop, kill terminal. Container (T20) không kém native. Mọi test T01–T15, T17–T20 đạt; chưa có test nào FAIL ở lần chạy cuối. Còn **soak 72 h (T16) đang chạy**; gate v0.0 đóng hẳn khi soak đạt. |
+| **Kết luận ngắn** | Wine **đạt** mọi test đã chạy, gồm vòng đời lệnh thật trên Demo 1: chống gửi trùng, timeout, crash, restart, stop, kill terminal. Container (T20) không kém native. Mọi test T01–T15, T17–T20 đạt; chưa có test nào FAIL ở lần chạy cuối. Còn **soak theo phiên (T16)**: 3 phiên 19:00–23:00 giờ Việt Nam, phiên cuối 29/12; gate v0.0 đóng hẳn khi cả 3 phiên đạt. |
 
 Cách đọc trạng thái:
 - **PASS (Demo)**: đo thật trên XM Demo.
@@ -37,7 +37,7 @@ Bằng chứng lưu trong `~/moonie-data/reports/` (tên file theo giờ UTC).
 | T13 | Đọc lại Parquet khớp nguồn | **PASS (Demo)** | 0 sai lệch trên 3 081 nến M15 và 132 nến H4. |
 | T14 | Latency | **PASS (Demo)** (chỉ đo; chưa chốt ngưỡng) | §5: đọc 15–17 ms (p50), lệnh broker ~205 ms. |
 | T15 | Tài nguyên; Demo 2 cô lập | **PASS (Demo)** | 2 terminal + 2 worker + Gateway ≈ 1,2 GiB; snapshot Demo 2 không đổi qua 2 lần chạy test lệnh Demo 1. Một lần Demo 2 tự khởi động lại (§6). |
-| T16 | Soak 72 h | **RUNNING** | Bắt đầu 2026-12-24 05:25 UTC, terminal chạy trên Xvfb. Kết quả: `~/moonie-data/soak/20261224T052510Z_summary.json` (cập nhật mỗi giờ). |
+| T16 | Soak theo phiên (#23) | **RUNNING** | Host chỉ giao dịch 19:00–23:00 giờ Việt Nam, không giữ lệnh qua đêm, nên soak 72 h được thay bằng 3 phiên thật (24/12, 26/12, 29/12). Đã có: (a) soak liên tục 2,0 h (05:25–07:25 UTC, 121 mẫu, 0 lỗi, worker p50 22 ms, RAM cao nhất 727 MiB lúc thu dữ liệu); (b) phiên thử 5 phút: sẵn sàng 10,4 s, offset OK, pending đặt rồi `session-end` hủy → `FLAT`, tắt sạch (`~/moonie-data/session_soak/check-20261224T0730Z_summary.json`). Kết quả từng phiên: `~/moonie-data/session_soak/<ngày>_summary.json`. |
 | T17 | `live.json` bị từ chối trước khi mở file | **PASS (fixture)** | |
 | T18 | `NOT_OWNER`, giới hạn sửa 3 lần/60 s | **PASS (Demo)** | Sửa lần 2 trong 60 s → `MODIFY_LIMIT`, SL trên broker giữ giá trị lần 1. Bot sửa hoặc hủy lệnh "Host" giả lập (magic 0, đặt thẳng qua worker) → `NOT_OWNER` cả hai, lệnh không đổi. Chưa thử với lệnh Host thật đặt bằng tay. |
 | T19 | Một lệnh/symbol | **PASS (Demo)** | `DUPLICATE_EXPOSURE`, không gửi. |
@@ -127,7 +127,7 @@ T20 so với native, đo cùng lúc, 300 lần mỗi chặng: p50 16,8 ms ở c�
 
 ## 9. Giới hạn của kết luận
 
-1. **T16 soak đang chạy**; chưa được tính PASS. Trong 72 h có ~12 h thị trường mở; phần còn lại là nghỉ Giáng sinh và cuối tuần, nên soak kiểm được cả trạng thái "thị trường đóng".
+1. **T16 soak theo phiên đang chạy**; chưa được tính PASS. Soak chỉ phủ khung 19:00–23:00 giờ Việt Nam; hệ thống không được kiểm cho chạy liên tục nhiều ngày, nên nếu sau này đổi sang giao dịch 24/7 thì phải soak lại.
 2. Lệnh Host trong T08/T18 là lệnh giả lập (magic 0, gửi thẳng qua worker), không phải lệnh anh đặt bằng tay. Mất mạng được thử trên terminal chạy trong container, không phải bản native.
    - Khi mất mạng, terminal mất ~61 s mới báo mất kết nối, và trong lúc đó `account_info` vẫn trả số liệu cũ.
    - Lệnh market được giới hạn tuổi quote (10 s) chặn. Lệnh pending gửi vào khoảng đó sẽ thành UNKNOWN và chặn lệnh mới cho tới khi reconcile.
@@ -138,7 +138,7 @@ T20 so với native, đo cùng lúc, 300 lần mỗi chặng: p50 16,8 ms ở c�
 
 ## 10. Kết luận kiến trúc
 
-- **Wine (staging 12.0~rc3) + Windows Python + MT5 portable: đạt** cho kết nối, dữ liệu, vòng đời lệnh, chống gửi trùng, phục hồi sau crash/timeout/kill terminal trên XM Demo. Chờ soak để kết luận về độ ổn định dài hạn.
+- **Wine (staging 12.0~rc3) + Windows Python + MT5 portable: đạt** cho kết nối, dữ liệu, vòng đời lệnh, chống gửi trùng, phục hồi sau crash/timeout/kill terminal trên XM Demo. Chờ soak theo phiên để kết luận về độ ổn định trong khung giờ giao dịch.
 - **Container (T20):** không kém native ở latency và kết nối lại.
 - **Phương án dự phòng Windows host/VM:** chưa cần, chưa thử.
 - **Gate v0.0 → v0.1:**
@@ -148,9 +148,9 @@ T20 so với native, đo cùng lúc, 300 lần mỗi chặng: p50 16,8 ms ở c�
 ## 11. Đang chạy và cách dừng
 
 - Xvfb: container `moonie-xvfb` (`DISPLAY=:99`, socket `/tmp/.X11-unix/X99`).
-- Terminal Demo 1 trên `:99`; worker, Gateway và soak chạy tách khỏi shell, log trong `~/moonie-data/soak/`.
-- Dừng soak: `kill $(cat ~/moonie-data/soak/soak.pid)`.
-- Dừng Gateway/worker: `pkill -f "moonie gateway serve"`; `pkill -f "moonie.mt5_worker --terminal C:.MT5.demo1"`.
+- Runner soak theo phiên (`scripts/session_soak.py`, pid trong `~/moonie-data/session_soak/runner.pid`): tự bật terminal Demo 1, worker, Gateway lúc 18:45 và tắt chúng sau 23:00 giờ Việt Nam các tối 24/12, 26/12, 29/12. Ngoài phiên không có process Moonie nào chạy.
+- Dừng runner: `kill $(cat ~/moonie-data/session_soak/runner.pid)`. Nếu đang trong phiên: `moonie session-end demo1`, rồi `pkill -f "moonie gateway serve"`; `pkill -f "moonie.mt5_worker --terminal C:.MT5.demo1"`.
+- Soak 72 h cũ đã dừng (dữ liệu giữ trong `~/moonie-data/soak/`).
 - Dừng Xvfb: `docker rm -f moonie-xvfb`.
 
 ## 12. Tái lập

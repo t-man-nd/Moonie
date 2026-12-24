@@ -85,11 +85,19 @@ moonie bench demo1 GOLD -n 500    # T14/T15, cần worker (và Gateway nếu đo
 - Soak: `setsid nohup .venv/bin/python scripts/soak.py --hours 72 > ~/moonie-data/soak/soak.out 2>&1 &` → `~/moonie-data/soak/<start>.jsonl` và `<start>_summary.json`.
 - Dừng: xem `docs/poc_v0_0_report.md` §11.
 
+## Soak theo phiên T16 (2026-12-24, quyết định #23)
+- Mỗi phiên (giờ Việt Nam): 18:45 bật terminal + worker trên `:99` và Gateway (profile `poc_lifecycle`), 19:00 đặt 1 pending xa giá, 23:00 `moonie session-end demo1` rồi tắt tất cả.
+- Chạy nền: `setsid nohup .venv/bin/python scripts/session_soak.py --dates 2026-12-24,2026-12-26,2026-12-29 > ~/moonie-data/session_soak/runner.out 2>&1 &`
+- Thử ngay một phiên ngắn: `.venv/bin/python scripts/session_soak.py --now --minutes 5`.
+- Kết quả: `~/moonie-data/session_soak/<ngày>_summary.json` (có `pass`), tất cả phiên trong `sessions.json`.
+- Dừng runner: `kill $(cat ~/moonie-data/session_soak/runner.pid)`. Nếu dừng giữa phiên, chạy `moonie session-end demo1` trước khi tắt Gateway.
+- Lệnh `session-end`: bật stop, hủy pending của bot, đóng vị thế của bot, đối soát, trả `flat`. Mã thoát 3 nếu chưa sạch. Stop vẫn bật sau đó; phiên sau runner chỉ tắt stop khi đối soát sạch.
+
 ## Container T20
 - `docker build -t moonie-t20:wine12rc3 docker/t20` (~4 GB, Wine bản giống máy thật).
 - Chạy với một **bản sao** prefix (chỉ terminal Demo 1). Mount chỉ đọc: `src/`, `accounts/demo.json`, token; không mount `live.json`. Lệnh đã dùng (`$D` = thư mục chứa bản sao prefix):
   `docker run -d --name moonie-t20 --network host --user 1000:1000 -e EXPECTED_LOGIN=<login Demo 1> -e EXPECTED_SERVER="XMGlobal-MT5 6" -e PORT=18803 -v $D/prefix:/wine -v $PWD/src:/moonie/src:ro -v $PWD/accounts/demo.json:/moonie/accounts/demo.json:ro -v ~/.config/moonie/gateway.token:/run/token:ro -v $D/logs:/logs moonie-t20:wine12rc3`
 
 ## Chưa làm
-- Đọc kết quả soak T16 (2026-12-27).
+- Đọc kết quả soak theo phiên T16 (sau 2026-12-29).
 - Mỗi tài khoản một prefix Wine riêng (đề xuất v0.1, xem report §6).

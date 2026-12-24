@@ -196,7 +196,7 @@ Phương án (Host chọn sau bước đo):
 | T13 | Replay đọc lại Parquet khớp nguồn (OHLC, thời gian, volume) | Demo |
 | T14 | Latency p50/p95/p99 theo chặng: broker → worker → Linux (hỏi HTTP), gateway round-trip, order round-trip, chi phí thêm của `symbol_info_tick` trước `order_send` | Demo |
 | T15 | Tài nguyên: CPU/RAM của 1 terminal + worker + gateway; Demo 2 chỉ đọc: (1) worker Demo 1 trỏ vào terminal Demo 2 → `ACCOUNT_MISMATCH`; (2) hai worker chạy cùng lúc, gửi lệnh test qua Demo 1 → snapshot orders/positions Demo 2 không đổi | Demo |
-| T16 | Soak 72h (PROPOSED), có khoảng thị trường mở | Demo |
+| T16 | Soak theo phiên (#23, thay soak 72 h): 3 phiên 19:00–23:00 giờ Việt Nam. Mỗi phiên bật → đối soát, offset OK → 1 pending xa giá → theo dõi mỗi phút → `session-end` phải `FLAT` → tắt. Đạt: sẵn sàng < 120 s, phục hồi < 60 s, tick không cũ > 10 s quá 3 phút liền, RAM < 3 GiB, lệnh Host không đổi | Demo |
 | T17 | Cấu hình trỏ tới `live.json` → worker không mở file, từ chối khởi động | unit |
 | T18 | Quyền sở hữu: Host tự đặt pending xa giá; bot thử sửa/hủy/đóng → `NOT_OWNER`, lệnh Host không đổi. Giới hạn sửa: lần sửa thứ 4, hoặc sửa lần 2 trong 60 s → `MODIFY_LIMIT`; hủy/đóng vẫn gửi được | unit + Demo 1 |
 | T19 | Đã có một pending của bot trên GOLD → yêu cầu mở lệnh thứ hai bị chặn `DUPLICATE_EXPOSURE`, 0 request ra MT5 | unit + Demo |
@@ -255,10 +255,10 @@ Ngưỡng ban đầu (PROPOSED, chốt sau benchmark đầu tiên và trước v
 - Host chọn risk cap A (#17) và bật AlgoTrading; agent chạy `scripts/demo_lifecycle.py` (18/18 PASS lần cuối) và `scripts/demo_t10.py` trên Demo 1. T03–T11b, T15, T18, T19 có bằng chứng Demo; chi tiết trong `docs/poc_v0_0_report.md` §1.
 - 5 lỗi tìm ra khi chạy trên broker thật, đã sửa (report §7).
 - T20 đo trong container (`docker/t20/`): không kém native.
-- T16 soak 72 h đang chạy từ 2026-12-24 05:25 UTC trên Xvfb (Xvfb chạy trong container vì máy chưa cài gói `xvfb`).
+- T16 soak 72 h chạy từ 2026-12-24 05:25 UTC trên Xvfb (Xvfb chạy trong container vì máy chưa cài gói `xvfb`). Dừng sau 2,0 h (0 lỗi) khi Host đổi sang soak theo phiên (#23). Đã thêm lệnh `session-end` và `scripts/session_soak.py`; runner chạy 3 phiên 24/12, 26/12, 29/12.
 
 ### 7.3 Đầu ra (2026-12-24)
-- `docs/poc_v0_0_report.md`: kết quả từng test và bằng chứng. Gate v0.0 chờ soak T16 (kết thúc 2026-12-27 05:25 UTC).
+- `docs/poc_v0_0_report.md`: kết quả từng test và bằng chứng. Gate v0.0 chờ soak theo phiên T16 (phiên cuối kết thúc 2026-12-29 23:00 giờ Việt Nam).
 - `docs/replay_v0_1_proposal.md` (`PROPOSED`).
 - `docs/symbol_mapping.json` có thêm lịch phiên và coverage.
 
@@ -298,8 +298,9 @@ Mỗi khi Host quyết một việc, agent cập nhật dòng tương ứng. Kh�
 | 20 | CI | GitHub Actions: ruff + mypy + pytest | 2026-12-24 | §7 |
 | 21 | Terminal cho Moonie | Copy terminal XM từ `~/.wine` sang `~/.wine-moonie-xmdemo` `C:\MT5\demo1`, portable; nếu không chạy thì dùng `~/.wine` | 2026-12-24 | §3 |
 | 22 | Bản Wine | Giữ winehq-staging 12.0~rc3; ghi rõ trong báo cáo | 2026-12-24 | §0, §3 |
+| 23 | Khung giờ giao dịch, T16 | Chỉ giao dịch 19:00–23:00 giờ Việt Nam, không giữ lệnh qua đêm. T16 đổi từ soak 72 h sang soak theo phiên: 3 phiên, mỗi phiên 1 pending xa giá (phương án P), runner tự chạy; thêm lệnh `session-end` (`docs/proposal/t16_session_soak.md`) | 2026-12-24 | T16, §2.3 |
 
 ### 9.2 Còn cần Host
-1. Đọc kết quả soak T16 sau 2026-12-27 05:25 UTC và duyệt đóng gate v0.0.
+1. Đọc kết quả soak theo phiên T16 sau phiên cuối (2026-12-29 23:00 giờ Việt Nam) và duyệt đóng gate v0.0. Máy cần bật lúc 18:45–23:00 các tối 24/12, 26/12, 29/12.
 2. (Tùy chọn) Bỏ chọn "Disable algorithmic trading when the account has been changed" trong terminal Demo 1; worker đã tránh đăng nhập lại, nhưng tùy chọn này vẫn có thể tắt AlgoTrading nếu terminal phải đăng nhập lại.
 3. Host tự nhập thông tin XM Demo vào file secret. Agent không nhận mật khẩu qua chat.
