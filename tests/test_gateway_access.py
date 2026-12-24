@@ -129,3 +129,12 @@ def test_server_offset_sent_to_worker_follows_dst(env: Env, key: KeyFactory) -> 
     assert request.server_offset_ms == 3 * 3_600_000
     assert server_ms(env.clock()) - int(env.clock().timestamp() * 1000) == 3 * 3_600_000
     assert timedelta(milliseconds=request.server_offset_ms) == timedelta(hours=3)
+
+
+def test_reconcile_measures_time_offset(env: Env, key: KeyFactory) -> None:
+    """Plan §2.6: every (re)connect re-measures the offset; a mismatch blocks opens."""
+    assert env.gateway.health("demo1")["time_offset"] == "OK"  # fixture ran reconcile
+    env.demo1.tick_age_ms = -3_600_000
+    env.gateway.reconcile("demo1")
+    assert env.gateway.health("demo1")["time_offset"] == "MISMATCH"
+    assert_blocked(env, env.gateway.submit(market_buy(key())).reason, Reason.TIME_OFFSET_MISMATCH)

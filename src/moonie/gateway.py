@@ -367,6 +367,12 @@ class Gateway:
             )
             report.resolved.append(stale.intent_id)
 
+        # Plan §2.6: measure the server offset on every (re)connect.
+        try:
+            self.check_time_offset(ref, self._config.limits.offset_symbol)
+        except WorkerError:
+            self._offset[ref] = OffsetStatus.UNMEASURED
+
         for intent in pending:
             if self._resolve_intent(account, intent, snapshot):
                 report.resolved.append(intent.intent_id)

@@ -123,6 +123,7 @@ class Limits(BaseModel):
     worker_timeout_s: Annotated[float, Field(gt=0, le=60)] = 10.0
     modify_max_count: Annotated[int, Field(ge=1)] = 3
     modify_min_interval_s: Annotated[int, Field(ge=0)] = 60
+    offset_symbol: str = "GOLD"  # tick source for the server-time check (plan §2.6)
 
 
 class GatewaySettings(BaseModel):
