@@ -14,6 +14,7 @@ Rules learned in T12 (plan §7.2):
 """
 
 import itertools
+from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -284,7 +285,9 @@ def bar_coverage(rows: list[dict[str, Any]], tf: str) -> dict[str, Any]:
         "last_utc": times[-1].isoformat(),
         "duplicates": len(server_times) - len(set(server_times)),
         "unsorted": sum(1 for a, b in itertools.pairwise(times) if b <= a),
-        "off_grid": sum(1 for t in times if t.timestamp() % length.total_seconds() != 0),
+        # Bars sit on the server-time grid (server midnight is 21:00/22:00 UTC).
+        "off_grid": sum(1 for t in server_times if t % int(length.total_seconds()) != 0),
+        "bars_per_year": dict(sorted(Counter(t.year for t in times).items())),
         "bad_ohlc": bad_ohlc,
         "zero_tick_volume": sum(1 for r in rows if r["tick_volume"] == 0),
         "gaps_by_kind": gaps,
