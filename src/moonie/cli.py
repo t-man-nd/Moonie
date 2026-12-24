@@ -5,6 +5,11 @@ Local commands work without a Gateway:
     moonie time [--utc 2026-01-14T10:00:00Z]
     moonie token init
 
+Target-machine operations (config default: configs/accounts.yaml):
+    moonie worker run demo1          start the mt5_worker under Wine (foreground)
+    moonie gateway serve             reconcile, then serve the Gateway on 127.0.0.1
+    moonie probe demo1 GOLD          T11 read-only snapshot (no orders)
+
 Gateway commands call the Gateway over HTTP with the token:
     moonie health demo1
     moonie submit demo1 KEY GOLD BUY LIMIT 0.01 --price 3900 --sl 3890 --tp 3930
@@ -18,6 +23,7 @@ Gateway commands call the Gateway over HTTP with the token:
 
 import argparse
 import json
+import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -31,6 +37,7 @@ from moonie.service import DEFAULT_TOKEN_PATH, read_token, write_new_token
 from moonie.timeconv import expected_server_offset, format_vietnam
 
 DEFAULT_URL = "http://127.0.0.1:18800"
+DEFAULT_CONFIG = Path("configs/accounts.yaml")
 
 
 def _print(data: Any) -> None:
@@ -52,6 +59,20 @@ def _parser() -> argparse.ArgumentParser:
 
     token = sub.add_parser("token", help="gateway token")
     token.add_argument("action", choices=["init"])
+
+    worker = sub.add_parser("worker", help="run an mt5_worker under Wine")
+    worker.add_argument("action", choices=["run", "command"])
+    worker.add_argument("account_ref")
+    worker.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+
+    gateway = sub.add_parser("gateway", help="serve the Gateway")
+    gateway.add_argument("action", choices=["serve"])
+    gateway.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+
+    probe = sub.add_parser("probe", help="T11 read-only snapshot through the worker")
+    probe.add_argument("account_ref")
+    probe.add_argument("symbol")
+    probe.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
 
     for name in ("health", "reconcile", "build-confirm"):
         sub.add_parser(name).add_argument("account_ref")
@@ -126,7 +147,30 @@ def _local(args: argparse.Namespace) -> int | None:
     if args.command == "token":
         print(f"token written to {write_new_token()} (mode 600)")
         return 0
+    if args.command in ("worker", "gateway", "probe"):
+        return _ops(args)
     return None
+
+
+def _ops(args: argparse.Namespace) -> int:
+    from moonie import ops
+
+    config = load_config(args.config)
+    if args.command == "gateway":
+        ops.serve(config)
+        return 0
+    account = config.account(args.account_ref)
+    if account is None:
+        print(f"unknown account {args.account_ref}", file=sys.stderr)
+        return 1
+    if args.command == "probe":
+        _print(ops.probe(account, args.symbol, read_token(), config.limits.worker_timeout_s))
+        return 0
+    argv, env = ops.worker_command(account, ops.port_of(account))
+    if args.action == "command":
+        print(" ".join(argv))
+        return 0
+    os.execvpe(argv[0], argv, env)  # replaces this process; never returns
 
 
 def _remote(args: argparse.Namespace, client: httpx.Client) -> httpx.Response:
