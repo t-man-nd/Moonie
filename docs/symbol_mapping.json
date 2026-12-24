@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "note": "Verified from MT5 symbol_info on XM Demo; no secrets. Brief v0.0 4.3.",
+  "mappings": [
+    {
+      "alias": "GOLD",
+      "broker": "XM",
+      "server": "XMGlobal-MT5 6",
+      "exact_symbol": "GOLD",
+      "path": "Derivatives\\Spot Metals\\GOLD",
+      "verified_at_utc": "2026-12-24T03:02:40Z",
+      "verified_by": "moonie probe demo1 GOLD (terminal build 6416)",
+      "contract": {
+        "digits": 2,
+        "point": 0.01,
+        "contract_size": 100.0,
+        "tick_size": 0.01,
+        "tick_value": 1.0,
+        "currency_profit": "USD",
+        "currency_margin": "USD",
+        "volume_min": 0.01,
+        "volume_step": 0.001,
+        "volume_max": 50.0,
+        "stops_level_points": 0,
+        "freeze_level_points": 0,
+        "execution": "MARKET (trade_exemode=2)",
+        "filling": "IOC only (filling_mode=2)",
+        "spread_float": true
+      },
+      "other_gold_like_symbols_seen": [
+        "GOLD24-7",
+        "XAUEUR",
+        "XAUCNH",
+        "XAUJPY"
+      ],
+      "order_check_sample": {
+        "measured_at_utc": "2026-12-24T03:46:40Z",
+        "market_buy_0_01_margin_usd": 36.33,
+        "buy_limit_far_margin_usd": 0.0,
+        "retcode": 0
+      },
+      "sessions_server_time": {
+        "derived_from": "100000 M15 bars 2022-09-29..2026-12-24 + ticks 2026-12-21..24",
+        "trading": "Mon 01:00 - Fri 23:59",
+        "daily_break": "00:00-01:00 (779 days; 63 days 23:00-00:00)",
+        "holidays_seen": [
+          "Good Friday (closed ~73h)",
+          "Dec 24 and Dec 31 close ~17:45 UTC, reopen 06:00 UTC on Dec 26 / Jan 2"
+        ]
+      },
+      "history_coverage": {
+        "M15": "2022-09-29 onward, rolling window of 100000 bars (terminal Max bars)",
+        "H4": "true H4 from 2013-05-09; 2001-06-03..2013-05-08 is one bar per day",
+        "ticks": "about 290000 per trading day"
+      }
+    }
+  ]
+}

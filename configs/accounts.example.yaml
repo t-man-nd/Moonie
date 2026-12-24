@@ -1,0 +1,76 @@
+# Moonie v0.0 — mẫu cấu hình tài khoản (KHÔNG chứa secret).
+# Copy thành configs/accounts.yaml (đã gitignore) rồi điền login/server thật.
+# Mật khẩu nằm trong accounts/*.json (quyền 600); ở đây chỉ có tham chiếu.
+# Schema: src/moonie/config.py. Kiểm tra: moonie config check configs/accounts.yaml
+
+version: 1
+
+gateway:
+  host: 127.0.0.1          # chỉ loopback
+  port: 18800
+  state_db: ~/moonie-data/state/gateway.sqlite
+
+limits:                    # PROPOSED, chốt sau benchmark đầu tiên
+  max_quote_age_ms: 10000
+  max_spread_points: 100   # TBD/POC sau T11
+  deviation_points: 20     # TBD/POC sau T11
+  worker_timeout_s: 10
+  modify_max_count: 3      # Host chốt 2026-12-24
+  modify_min_interval_s: 60
+
+risk_profiles:
+  demo_1pct:               # idea_v2 §11, Host duyệt 2026-12-24 (C1)
+    risk_per_trade_pct: 1.0
+    daily_loss_pct: 3.0
+    weekly_loss_pct: 6.0
+    open_risk_pct: 3.0
+    max_positions: 3
+    min_net_rr: 1.5
+    commission_per_lot: 0.0  # TBD/POC: đo trên XM
+  poc_lifecycle:            # POC_LIFECYCLE, plan §5 phương án A (Host chọn 2026-12-24). Chỉ Demo 1.
+    risk_per_trade_pct: 3.0  # 3 USD trên tài khoản 100 USD
+    daily_loss_pct: 5.0
+    weekly_loss_pct: 10.0
+    open_risk_pct: 3.0
+    max_positions: 1
+    min_net_rr: 1.5
+    max_market_opens: 5      # tổng số lệnh market được mở
+
+accounts:
+  - account_ref: demo1
+    mode: DEMO
+    expected_login: 10000001          # thay bằng login thật
+    expected_server: XMGlobal-MT5 0   # thay bằng server thật
+    terminal_path: C:/MT5/demo1/terminal64.exe
+    secret_ref: accounts/demo.json#0
+    worker_url: http://127.0.0.1:18801
+    execution_enabled: true           # chỉ Demo 1 được bật trong v0.0
+    magic: 26120001
+    max_lot_per_order: 0.01           # C2
+    risk_profile: demo_1pct
+    purpose: mọi test lệnh POC
+
+  - account_ref: demo2
+    mode: DEMO
+    expected_login: 10000002
+    expected_server: XMGlobal-MT5 0
+    terminal_path: C:/MT5/demo2/terminal64.exe
+    secret_ref: accounts/demo.json#1
+    worker_url: http://127.0.0.1:18802
+    execution_enabled: false          # chỉ đọc, test cô lập
+    magic: 26120002
+    max_lot_per_order: 0.01
+    risk_profile: demo_1pct
+    purpose: test cô lập (chỉ đọc)
+
+  - account_ref: sim
+    mode: SANDBOX                     # chỉ mô phỏng, không worker, không secret
+    magic: 26120099
+    max_lot_per_order: 0.01
+    risk_profile: demo_1pct
+
+  - account_ref: live
+    mode: LIVE                        # chỉ có cấu hình; không secret, không execution
+    magic: 26120900
+    max_lot_per_order: 0.01
+    risk_profile: demo_1pct
